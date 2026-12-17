@@ -56,9 +56,8 @@
     </div>
   </div>
 
-  <!-- 頂部響應式控制列 -->
+  <!-- 頂部響應式控制列（無任何上傳按鈕） -->
   <header class="absolute top-2.5 sm:top-3 left-2.5 sm:left-3 right-2.5 sm:right-3 z-20 flex flex-col sm:flex-row sm:items-center sm:justify-between pointer-events-none gap-2">
-    <!-- 純下拉選單結構選擇器（無上傳按鈕） -->
     <div id="selectors-group" class="flex items-center gap-1.5 sm:gap-2 pointer-events-auto w-full sm:w-auto">
       <div class="bg-white/95 backdrop-blur-md border border-cyan-300 rounded-xl px-2 py-1 sm:px-2.5 sm:py-1.5 flex items-center space-x-1.5 shadow-md flex-1 sm:w-60 min-w-0">
         <span class="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-cyan-100 text-cyan-800 border border-cyan-300 shrink-0">A</span>
@@ -77,37 +76,37 @@
 
     <!-- 功能按鈕列 -->
     <div class="flex items-center space-x-1.5 sm:space-x-2 pointer-events-auto overflow-x-auto no-scrollbar pb-0.5 sm:pb-0 shrink-0">
-      <button id="btn-toggle-split" class="bg-white/95 backdrop-blur-md border border-purple-300 hover:bg-purple-50 text-purple-800 px-2 py-1.5 sm:px-2.5 rounded-xl text-[11px] sm:text-xs font-semibold flex items-center space-x-1 transition shadow-md shrink-0" title="雙面板並排同步對比">
+      <button id="btn-toggle-split" class="bg-white/95 backdrop-blur-md border border-purple-300 hover:bg-purple-50 text-purple-800 px-2 py-1.5 sm:px-2.5 rounded-xl text-[11px] sm:text-xs font-semibold flex items-center space-x-1 transition shadow-md shrink-0">
         <i data-lucide="columns-2" class="w-3.5 h-3.5 text-purple-600 shrink-0"></i>
         <span>並排對比:</span>
         <span id="split-status" class="font-bold text-slate-500">OFF</span>
       </button>
 
-      <button id="btn-toggle-sync" class="hidden bg-white/95 backdrop-blur-md border border-blue-300 hover:bg-blue-50 text-blue-800 px-2 py-1.5 rounded-xl text-[11px] sm:text-xs font-medium flex items-center space-x-1 transition shadow-md shrink-0" title="同步鏡頭視角">
+      <button id="btn-toggle-sync" class="hidden bg-white/95 backdrop-blur-md border border-blue-300 hover:bg-blue-50 text-blue-800 px-2 py-1.5 rounded-xl text-[11px] sm:text-xs font-medium flex items-center space-x-1 transition shadow-md shrink-0">
         <i data-lucide="link" class="w-3.5 h-3.5 text-blue-600 shrink-0"></i>
         <span>同步:</span>
         <span id="sync-status" class="font-bold text-emerald-700">ON</span>
       </button>
 
-      <button id="btn-toggle-planes" class="bg-orange-50/95 backdrop-blur-md border border-orange-400 hover:bg-orange-100 text-orange-900 px-2 py-1.5 sm:px-2.5 rounded-xl text-[11px] sm:text-xs font-semibold flex items-center space-x-1 transition shadow-md shrink-0" title="顯示 -1 與 0 號鹼基平面圓盤與法向量箭頭">
+      <button id="btn-toggle-planes" class="bg-orange-50/95 backdrop-blur-md border border-orange-400 hover:bg-orange-100 text-orange-900 px-2 py-1.5 sm:px-2.5 rounded-xl text-[11px] sm:text-xs font-semibold flex items-center space-x-1 transition shadow-md shrink-0">
         <i data-lucide="compass" class="w-3.5 h-3.5 text-orange-600 shrink-0"></i>
         <span>步階平面:</span>
         <span id="planes-status" class="font-bold text-orange-700">ON</span>
       </button>
 
-      <button id="btn-toggle-ghost" class="bg-white/95 backdrop-blur-md border border-indigo-300 hover:bg-indigo-50 text-indigo-900 px-2 py-1.5 sm:px-2.5 rounded-xl text-[11px] sm:text-xs font-semibold flex items-center space-x-1 transition shadow-md shrink-0" title="疊加多幀 -1 號鹼基平面殘影，直觀比較擺動幅度">
+      <button id="btn-toggle-ghost" class="bg-white/95 backdrop-blur-md border border-indigo-300 hover:bg-indigo-50 text-indigo-900 px-2 py-1.5 sm:px-2.5 rounded-xl text-[11px] sm:text-xs font-semibold flex items-center space-x-1 transition shadow-md shrink-0">
         <i data-lucide="layers" class="w-3.5 h-3.5 text-indigo-600 shrink-0"></i>
         <span>殘影疊加:</span>
         <span id="ghost-status" class="font-bold text-slate-500">OFF</span>
       </button>
 
-      <button id="btn-toggle-interpolate" class="bg-white/95 backdrop-blur-md border border-cyan-300 hover:bg-cyan-50 text-cyan-800 px-2 py-1.5 sm:px-2.5 rounded-xl text-[11px] sm:text-xs font-medium flex items-center space-x-1 transition shadow-md shrink-0" title="Spline 平滑補幀">
+      <button id="btn-toggle-interpolate" class="bg-white/95 backdrop-blur-md border border-cyan-300 hover:bg-cyan-50 text-cyan-800 px-2 py-1.5 sm:px-2.5 rounded-xl text-[11px] sm:text-xs font-medium flex items-center space-x-1 transition shadow-md shrink-0">
         <i data-lucide="activity" class="w-3.5 h-3.5 text-cyan-600 shrink-0"></i>
         <span>平滑:</span>
         <span id="interpolate-status" class="font-bold text-emerald-700">ON</span>
       </button>
 
-      <button id="btn-focus-interface" title="特寫 -1/0 突變步階與 K114 核心介面" class="bg-white/95 backdrop-blur-md border border-emerald-400 hover:bg-emerald-50 text-emerald-800 px-2 py-1.5 sm:px-2.5 rounded-xl text-[11px] sm:text-xs font-semibold flex items-center space-x-1 transition shadow-md shrink-0">
+      <button id="btn-focus-interface" class="bg-white/95 backdrop-blur-md border border-emerald-400 hover:bg-emerald-50 text-emerald-800 px-2 py-1.5 sm:px-2.5 rounded-xl text-[11px] sm:text-xs font-semibold flex items-center space-x-1 transition shadow-md shrink-0">
         <i data-lucide="sparkles" class="w-3.5 h-3.5 text-emerald-600 shrink-0"></i>
         <span id="focus-btn-text">特寫 -1/0 介面</span>
       </button>
@@ -202,7 +201,7 @@
       </div>
     </div>
 
-    <!-- 顏色與幾何圖例 -->
+    <!-- 精簡平面圖例 -->
     <div class="bg-white/95 backdrop-blur-md border border-slate-300 rounded-lg sm:rounded-xl px-2 py-1 sm:px-2.5 sm:py-1.5 shadow-md text-[9px] sm:text-[10px] font-mono flex flex-wrap items-center gap-x-2 gap-y-1">
       <div class="flex items-center space-x-1"><span class="w-2 h-2 rounded-full bg-orange-500"></span><span class="text-slate-700 font-bold">-1 鹼基平面</span></div>
       <div class="flex items-center space-x-1"><span class="w-2 h-2 rounded-full bg-emerald-500"></span><span class="text-slate-700 font-bold">0 DG 平面</span></div>
@@ -416,7 +415,6 @@
       dom.loadingOverlay.classList.add('opacity-0', 'pointer-events-none');
     }
 
-    // 精準匹配檔名開頭的變體前綴 (CA / WT / GA / AA)，避免誤判 WT_DA 中的 CA
     function detectSequenceTag(filename) {
       const upper = (filename || '').toUpperCase();
       const match = upper.match(/^(CA|WT|GA|AA)[_\-\.]/);
@@ -576,21 +574,21 @@
       const res81 = found81 ? found81.resno : STANDARD_TARGET_B81;
       const name81 = found81 ? `${found81.resname.replace(/[35]$/, '')}${found81.resno}` : `B${res81}`;
 
+      // 寬鬆跨股配對搜尋（距離 < 6.0 Å），確保不論鏈順序如何皆可定位互補股 0' 與 -1'
       let compStepResnos = null;
-      if (found82 && found81 && found82.ringIndices['N1'] !== undefined) {
-        const a0 = structure.getAtomProxy(found82.ringIndices['N1']);
+      if (found82 && found82.ringIndex !== null) {
+        const a0 = structure.getAtomProxy(found82.ringIndex);
         let bestPartner0 = null, minD0 = Infinity;
         nucleicResList.forEach(cand => {
           if (Math.abs(cand.resno - res82) <= 2) return;
-          const idxN3 = cand.ringIndices['N3'];
-          if (idxN3 !== undefined) {
-            const ac = structure.getAtomProxy(idxN3);
+          if (cand.ringIndex !== null) {
+            const ac = structure.getAtomProxy(cand.ringIndex);
             const d = Math.hypot(a0.x - ac.x, a0.y - ac.y, a0.z - ac.z);
-            if (d < minD0 && d < 4.5) { minD0 = d; bestPartner0 = cand; }
+            if (d < minD0 && d < 6.5) { minD0 = d; bestPartner0 = cand; }
           }
         });
         if (bestPartner0) {
-          const partnerMinus1 = nucleicResList.find(d => d.resno === bestPartner0.resno + 1);
+          const partnerMinus1 = nucleicResList.find(d => d.resno === bestPartner0.resno + 1) || nucleicResList.find(d => d.resno === bestPartner0.resno - 1);
           if (partnerMinus1) {
             compStepResnos = { res0Prime: bestPartner0, resM1Prime: partnerMinus1 };
           }
@@ -640,11 +638,15 @@
       let biiStats = null;
       if (info.compStepResnos) {
         const { res0Prime, resM1Prime } = info.compStepResnos;
-        const c4p = res0Prime.bbIndices["C4'"];
-        const c3p = res0Prime.bbIndices["C3'"];
-        const o3p = res0Prime.bbIndices["O3'"];
-        const pNext = resM1Prime.bbIndices["P"];
-        const o5pNext = resM1Prime.bbIndices["O5'"];
+        // 依 5' -> 3' 方向決定磷酸步階
+        const upstream = res0Prime.resno < resM1Prime.resno ? res0Prime : resM1Prime;
+        const downstream = res0Prime.resno < resM1Prime.resno ? resM1Prime : res0Prime;
+
+        const c4p = upstream.bbIndices["C4'"];
+        const c3p = upstream.bbIndices["C3'"];
+        const o3p = upstream.bbIndices["O3'"];
+        const pNext = downstream.bbIndices["P"];
+        const o5pNext = downstream.bbIndices["O5'"];
 
         if ([c4p, c3p, o3p, pNext, o5pNext].every(x => x !== undefined)) {
           let biiCount = 0;
@@ -909,7 +911,6 @@
       if (appState.compA && appState.distRepA) { appState.compA.removeRepresentation(appState.distRepA); appState.distRepA = null; }
       if (appState.compB && appState.distRepB) { appState.compB.removeRepresentation(appState.distRepB); appState.distRepB = null; }
 
-      // 僅在特寫介面模式顯示氫鍵距離虛線與文字，避免總覽雜亂
       if (appState.focusTarget !== 'interface') return;
 
       if (appState.compA && appState.dynamicPairsA.length > 0) {
@@ -1000,7 +1001,7 @@
       const isFocus = appState.focusTarget === 'interface';
       const bgOpacity = isFocus ? 0.18 : 0.95;
 
-      // 蛋白與 DNA 基礎 Cartoon
+      // 1. 沒特寫時只顯示純淨 Cartoon
       comp.addRepresentation('cartoon', {
         sele: 'protein and (_C or _N or _O or _S) and not (_ZN or :ZN or [ZN] or zinc)',
         colorScheme: appState.ssSchemeIds.pymol_ss,
@@ -1012,17 +1013,18 @@
         color: '#7dd3fc', radiusType: 'size', radiusSize: 0.55, opacity: bgOpacity
       });
 
-      // 只有特寫模式才顯示乾淨的 Licorice（嚴格限定重原子 _C _N _O _P _S，徹底消除任何氫原子圓球）
+      // 2. 只有特寫模式才顯示乾淨的 Licorice（使用 bondScale 與 disableImpostor，並排除孤立氫原子球）
       if (isFocus) {
         const kRes = isPanelA ? appState.actualKResnoInPdbA : appState.actualKResnoInPdbB;
         const b81Res = isPanelA ? appState.actualB81ResnoInPdbA : appState.actualB81ResnoInPdbB;
         const dgRes = isPanelA ? appState.actualDGResnoInPdbA : appState.actualDGResnoInPdbB;
         if (kRes && b81Res && dgRes) {
-          const keySele = `(${kRes} and protein) or ((${b81Res} or ${dgRes}) and not protein)`;
+          const keySele = `((${kRes} and protein) or ((${b81Res} or ${dgRes}) and not protein)) and not hydrogen and not _H`;
           comp.addRepresentation('licorice', {
-            sele: `(${keySele}) and (_C or _N or _O or _P or _S)`,
+            sele: keySele,
             colorScheme: 'element',
-            radius: 0.24,
+            radius: 0.22,
+            multipleBond: 'off',
             opacity: 1.0,
             disableImpostor: true
           });
@@ -1122,6 +1124,16 @@
       return [R[0][0], R[1][0], R[2][0], 0, R[0][1], R[1][1], R[2][1], 0, R[0][2], R[1][2], R[2][2], 0, T[0], T[1], T[2], 1];
     }
 
+    function applyTransformToPanelB() {
+      if (!appState.compB || !appState.transformMatrixB) return;
+      const m4 = appState.transformMatrixB;
+      appState.compB.setTransform(m4);
+      if (appState.ladderShapeCompB) appState.ladderShapeCompB.setTransform(m4);
+      if (appState.planeShapeCompB) appState.planeShapeCompB.setTransform(m4);
+      if (appState.ghostShapeCompB) appState.ghostShapeCompB.setTransform(m4);
+      if (appState.labelShapeCompB) appState.labelShapeCompB.setTransform(m4);
+    }
+
     function syncCameraBToA() {
       if (appState.stageA && appState.stageB && appState.syncCamera) {
         appState.isSyncingCam = true;
@@ -1137,7 +1149,7 @@
       const sA = appState.compA.structure, sB = appState.compB.structure;
       const mapA = new Map(), mapB = new Map();
 
-      // 使用全 DNA 雙股 C1' 糖環骨架對齊（點數充足且結構剛性一致，絕不會發生旋轉翻面）
+      // 以全 DNA 雙股 C1' 糖環骨架計算剛性疊合矩陣
       sA.eachResidue(r => {
         if (!r.isProtein()) {
           r.eachAtom(a => {
@@ -1159,14 +1171,8 @@
       if (ptsA.length >= 6) {
         const matArr = computeKabschTransform(ptsA, ptsB);
         if (matArr) {
-          const m4 = new NGL.Matrix4();
-          m4.fromArray(matArr);
-          appState.transformMatrixB.copy(m4);
-          appState.compB.setTransform(m4);
-          if (appState.ladderShapeCompB) appState.ladderShapeCompB.setTransform(m4);
-          if (appState.planeShapeCompB) appState.planeShapeCompB.setTransform(m4);
-          if (appState.ghostShapeCompB) appState.ghostShapeCompB.setTransform(m4);
-          if (appState.labelShapeCompB) appState.labelShapeCompB.setTransform(m4);
+          appState.transformMatrixB.fromArray(matArr);
+          applyTransformToPanelB();
         }
       }
       syncCameraBToA();
@@ -1181,6 +1187,7 @@
       if (appState.trajectoryB) {
         const totalB = Math.max(appState.trajectoryB.frameCount || 1, appState.totalFramesB || 1);
         appState.trajectoryB.setFrame(f % totalB);
+        applyTransformToPanelB();
         appState.stageB.viewer.requestRender();
       }
 
@@ -1267,14 +1274,13 @@
       applyRepresentations(true);
       if (appState.compB) applyRepresentations(false);
 
-      // 統一由 Stage A 執行 autoView 並在過程中即時鏡像鏡頭到 Stage B，確保兩邊角度完全一致
       if (appState.focusTarget === 'overview') {
-        appState.stageA.autoView(500);
+        appState.stageA.autoView(400);
       } else {
         const seleA = getFocusSelectionString(true);
-        if (seleA) appState.compA.autoView(seleA, 500);
+        if (seleA) appState.compA.autoView(seleA, 400);
       }
-      setTimeout(syncCameraBToA, 520);
+      setTimeout(syncCameraBToA, 420);
     }
 
     function normalizeAmberResidues(structure) {
@@ -1367,9 +1373,9 @@
         trajectory.signals.countChanged.add(setupFramesA);
         setupFramesA(trajectory.frameCount || 1);
 
-        if (appState.focusTarget === 'overview') comp.autoView(500);
-        else { const seleA = getFocusSelectionString(true); if (seleA) comp.autoView(seleA, 500); }
-        setTimeout(syncCameraBToA, 520);
+        if (appState.focusTarget === 'overview') comp.autoView(400);
+        else { const seleA = getFocusSelectionString(true); if (seleA) comp.autoView(seleA, 400); }
+        setTimeout(syncCameraBToA, 420);
 
       } catch (err) {
         console.error('結構 A 載入失敗:', err);
@@ -1419,13 +1425,13 @@
           }
           applyRepresentations(false);
           updateDynamicInteractionsAndHUD(appState.compA ? appState.compA.structure : null, comp.structure);
-          // 不呼叫 comp.autoView，直接對齊 Panel A 並套用 Stage A 的完全相同鏡頭視角
           alignStructureBToA();
           configureAndSyncPlayers();
           if (appState.isPlaying && count > 1) trajCompB.trajectory.player.play();
         };
 
         trajCompB.trajectory.signals.frameChanged.add(() => {
+          applyTransformToPanelB();
           updateDynamicInteractionsAndHUD(appState.compA ? appState.compA.structure : null, comp.structure);
           updateDnaRungs(appState.stageB, comp, appState.dnaRungStubsB, false, appState.transformMatrixB);
         });
@@ -1458,6 +1464,7 @@
         loadPdbFileB(dom.fileSelectorB.value);
       } else {
         alignStructureBToA();
+        setTimeout(syncCameraBToA, 50);
       }
     }
 
@@ -1597,8 +1604,8 @@
         if (appState.focusTarget !== 'overview') {
           toggleInterfaceFocus();
         } else {
-          if (appState.compA) appState.compA.autoView(500);
-          setTimeout(syncCameraBToA, 520);
+          if (appState.compA) appState.compA.autoView(400);
+          setTimeout(syncCameraBToA, 420);
         }
       });
 
