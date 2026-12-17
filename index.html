@@ -170,7 +170,7 @@
             <span id="hud-bii-occ" class="font-bold text-indigo-700">-- %</span>
           </div>
           <div class="flex flex-col border-l border-slate-200 pl-1.5">
-            <span class="text-[8px] text-slate-500">BI ↔ BII 翻轉次數</span>
+            <span class="text-[8px] text-slate-500">有效翻轉 (|Δ|&gt;10°)</span>
             <span id="hud-bii-flips" class="font-bold text-amber-700">-- 次</span>
           </div>
         </div>
@@ -265,8 +265,9 @@
       stageA: null, stageB: null,
       compA: null, trajCompA: null, trajectoryA: null, totalFramesA: 1, currentFrameA: 0,
       compB: null, trajCompB: null, trajectoryB: null, totalFramesB: 1,
+      rawFramesA: [], rawFramesB: [],
       isSplitMode: false, syncCamera: true, isSyncingCam: false,
-      isPlaying: false, fps: 15, loopMode: 'loop', direction: 1,
+      isPlaying: false, playTimer: null, fps: 15, loopMode: 'loop', direction: 1,
       interpolateOn: true, interpolateStep: 3, focusTarget: 'overview',
       showPlanes: true, showGhost: false,
       deltaOffsetA: 0, actualKResnoInPdbA: null, actualDGResnoInPdbA: null, actualB81ResnoInPdbA: null,
@@ -337,7 +338,6 @@
       hudBiiFlips: document.getElementById('hud-bii-flips')
     };
 
-    // 直接從原始 PDB / PDB.GZ 檔案解析所有 MODEL 的原子座標（Float32Array），完全不依賴 NGL 私有 getFrame
     async function parseMultiModelPdbCoords(source) {
       let text = '';
       if (typeof source === 'string') {
@@ -345,7 +345,6 @@
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const buf = await res.arrayBuffer();
         const bytes = new Uint8Array(buf);
-        // 偵測 Gzip magic bytes (0x1f, 0x8b)
         if (bytes.length >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b && typeof DecompressionStream !== 'undefined') {
           const ds = new DecompressionStream('gzip');
           const stream = new Blob([buf]).stream().pipeThrough(ds);
@@ -824,6 +823,7 @@
         if (angleCount > 0) meanStepAngle = angleSum / angleCount;
       }
 
+      // 分段（每 250 幀為一個獨立 replicate）計算 BII 佔有率，並使用遲滯門檻（> +10° 進入 BII、< -10° 回到 BI）濾除邊界熱抖動與跨 replicate 跳變
       let biiStats = { occPct: 0, flips: 0, indices: null };
       if (info.compStepResnos) {
         const { res0Prime, resM1Prime } = info.compStepResnos;
@@ -833,22 +833,39 @@
         const pNext = downstream.bbIndices["P"], o5pNext = downstream.bbIndices["O5'"];
 
         if ([c4p, c3p, o3p, pNext, o5pNext].every(x => x !== undefined)) {
-          let biiCount = 0, flips = 0, prevIsBII = null, validFrames = 0;
-          for (let f = 0; f < rawFrames.length; f++) {
-            const c = rawFrames[f];
-            if (!c || c.length === 0) continue;
-            const getP = (i) => [c[i * 3], c[i * 3 + 1], c[i * 3 + 2]];
-            const eps = calculateDihedral(getP(c4p), getP(c3p), getP(o3p), getP(pNext));
-            const zeta = calculateDihedral(getP(c3p), getP(o3p), getP(pNext), getP(o5pNext));
-            let diff = eps - zeta;
-            while (diff > 180) diff -= 360;
-            while (diff < -180) diff += 360;
-            const isBII = diff > 0;
-            if (isBII) biiCount++;
-            if (prevIsBII !== null && prevIsBII !== isBII) flips++;
-            prevIsBII = isBII;
-            validFrames++;
+          let biiCount = 0, flips = 0, validFrames = 0;
+          const HYSTERESIS_DEG = 10.0;
+          const chunkSize = (rawFrames.length >= 500 && rawFrames.length % FRAMES_PER_REPLICA === 0) ? FRAMES_PER_REPLICA : rawFrames.length;
+
+          for (let start = 0; start < rawFrames.length; start += chunkSize) {
+            const end = Math.min(start + chunkSize, rawFrames.length);
+            let stableStateBII = null; // 該 replicate 內的穩定狀態（過濾邊界抖動）
+
+            for (let f = start; f < end; f++) {
+              const c = rawFrames[f];
+              if (!c || c.length === 0) continue;
+              const getP = (i) => [c[i * 3], c[i * 3 + 1], c[i * 3 + 2]];
+              const eps = calculateDihedral(getP(c4p), getP(c3p), getP(o3p), getP(pNext));
+              const zeta = calculateDihedral(getP(c3p), getP(o3p), getP(pNext), getP(o5pNext));
+              let diff = eps - zeta;
+              while (diff > 180) diff -= 360;
+              while (diff < -180) diff += 360;
+
+              if (diff > 0) biiCount++;
+              validFrames++;
+
+              if (stableStateBII === null) {
+                stableStateBII = diff > 0;
+              } else if (!stableStateBII && diff > HYSTERESIS_DEG) {
+                stableStateBII = true;
+                flips++;
+              } else if (stableStateBII && diff < -HYSTERESIS_DEG) {
+                stableStateBII = false;
+                flips++;
+              }
+            }
           }
+
           if (validFrames > 0) {
             biiStats = { occPct: (biiCount / validFrames) * 100, flips, indices: { c4p, c3p, o3p, pNext, o5pNext } };
           }
@@ -1076,7 +1093,7 @@
           let diff = calculateDihedral(getP(c4p), getP(c3p), getP(o3p), getP(pNext)) - calculateDihedral(getP(c3p), getP(o3p), getP(pNext), getP(o5pNext));
           while (diff > 180) diff -= 360;
           while (diff < -180) diff += 360;
-          dom.hudBBiVal.textContent = `${diff > 0 ? 'BII' : 'BI'} (${appState.biiStatsB.occPct.toFixed(0)}%)`;
+          dom.hudBBiVal.textContent = `${diff > 0 ? 'BII' : 'BI'} (${appState.biiStatsB.occPct.toFixed(0)}%, ${appState.biiStatsB.flips}次)`;
         }
       }
 
@@ -1214,10 +1231,37 @@
       pt[2] = R[2][0]*dx + R[2][1]*dy + R[2][2]*dz + cp[2];
     }
 
-    function applyKabschToStructureB() {
-      if (!appState.compB || !appState.kabschParamsB) return;
-      const { R, cp, cq } = appState.kabschParamsB;
-      const sB = appState.compB.structure;
+    // 以 WRKY 核心結構域（標準編號 100–145 的 CA 原子，對應 offset 校正）做每幀動態 Kabsch 疊合，確保兩邊蛋白結合口袋永遠精準對齊
+    function alignStructureBToACurrentFrame() {
+      if (!appState.compA || !appState.compB) return;
+      const sA = appState.compA.structure, sB = appState.compB.structure;
+      const mapA = new Map(), mapB = new Map();
+
+      sA.eachResidue(r => {
+        if (r.isProtein()) {
+          const stdRes = r.resno + appState.deltaOffsetA;
+          if (stdRes >= 100 && stdRes <= 145) {
+            r.eachAtom(a => { if (a.atomname.trim() === 'CA') mapA.set(`CA_${stdRes}`, [a.x, a.y, a.z]); });
+          }
+        }
+      });
+      sB.eachResidue(r => {
+        if (r.isProtein()) {
+          const stdRes = r.resno + appState.deltaOffsetB;
+          if (stdRes >= 100 && stdRes <= 145) {
+            r.eachAtom(a => { if (a.atomname.trim() === 'CA') mapB.set(`CA_${stdRes}`, [a.x, a.y, a.z]); });
+          }
+        }
+      });
+
+      const ptsA = [], ptsB = [];
+      mapA.forEach((pA, key) => { if (mapB.has(key)) { ptsA.push(pA); ptsB.push(mapB.get(key)); } });
+      if (ptsA.length < 6) return;
+
+      const params = computeKabschRigidParams(ptsA, ptsB);
+      if (!params) return;
+      const { R, cp, cq } = params;
+
       if (sB.atomStore && sB.atomStore.x) {
         for (let i = 0; i < sB.atomCount; i++) {
           const dx = sB.atomStore.x[i] - cq[0], dy = sB.atomStore.y[i] - cq[1], dz = sB.atomStore.z[i] - cq[2];
@@ -1228,20 +1272,12 @@
         sB.refreshPosition();
         appState.compB.updateRepresentations({ position: true });
       }
+      return params;
     }
 
     function superimposeTrajectoryBToA() {
       if (!appState.compA || !appState.compB) return;
-      const sA = appState.compA.structure, sB = appState.compB.structure;
-      const mapA = new Map(), mapB = new Map();
-      sA.eachResidue(r => { if (!r.isProtein()) r.eachAtom(a => { if (a.atomname.trim() === "C1'") mapA.set(`DNA_${r.resno}`, [a.x, a.y, a.z]); }); });
-      sB.eachResidue(r => { if (!r.isProtein()) r.eachAtom(a => { if (a.atomname.trim() === "C1'") mapB.set(`DNA_${r.resno}`, [a.x, a.y, a.z]); }); });
-
-      const ptsA = [], ptsB = [];
-      mapA.forEach((pA, key) => { if (mapB.has(key)) { ptsA.push(pA); ptsB.push(mapB.get(key)); } });
-      if (ptsA.length < 6) return;
-
-      const params = computeKabschRigidParams(ptsA, ptsB);
+      const params = alignStructureBToACurrentFrame();
       if (!params) return;
       appState.kabschParamsB = params;
       const { R, cp, cq } = params;
@@ -1256,7 +1292,6 @@
           item.ringPts.forEach(pt => transformCoordsArrayFlatten(pt, R, cp, cq));
         });
       }
-      applyKabschToStructureB();
       syncCameraBToA();
     }
 
@@ -1277,7 +1312,7 @@
       if (appState.trajectoryB) {
         const totalB = Math.max(appState.trajectoryB.frameCount || 1, appState.totalFramesB || 1);
         appState.trajectoryB.setFrame(f % totalB);
-        applyKabschToStructureB();
+        alignStructureBToACurrentFrame();
         appState.stageB.viewer.requestRender();
       }
       updateDynamicInteractionsAndHUD(appState.compA ? appState.compA.structure : null, appState.compB ? appState.compB.structure : null);
@@ -1306,6 +1341,10 @@
 
     function pausePlayback() {
       appState.isPlaying = false;
+      if (appState.playTimer) {
+        clearInterval(appState.playTimer);
+        appState.playTimer = null;
+      }
       if (appState.trajectoryA && appState.trajectoryA.player) appState.trajectoryA.player.pause();
       if (appState.trajectoryB && appState.trajectoryB.player) appState.trajectoryB.player.pause();
       const icon = dom.btnPlay.querySelector('i');
@@ -1313,23 +1352,21 @@
     }
 
     function configureAndSyncPlayers() {
-      const type = appState.interpolateOn ? "spline" : "none";
-      const step = appState.interpolateOn ? appState.interpolateStep : 1;
-      const timeoutMs = Math.round(1000 / appState.fps);
-      [appState.trajectoryA, appState.trajectoryB].forEach(traj => {
-        if (traj && traj.player) traj.player.setParameters({ mode: appState.loopMode, interpolateType: type, interpolateStep: step, timeout: timeoutMs });
-      });
+      // 保留設定狀態
     }
 
+    // 統一由單一主時鐘同步驅動 Panel A 與 Panel B，確保兩邊永遠在同一幀且每幀即時套用 Kabsch 疊合
     function startPlayback() {
       if (appState.totalFramesA <= 1) return;
       pausePlayback();
       appState.isPlaying = true;
       const icon = dom.btnPlay.querySelector('i');
       if (icon) { icon.setAttribute('data-lucide', 'pause'); lucide.createIcons(); }
-      configureAndSyncPlayers();
-      if (appState.trajectoryA && appState.trajectoryA.player) appState.trajectoryA.player.play();
-      if (appState.trajectoryB && appState.trajectoryB.player && appState.totalFramesB > 1) appState.trajectoryB.player.play();
+      const intervalMs = Math.max(20, Math.round(1000 / appState.fps));
+      appState.playTimer = setInterval(() => {
+        if (!appState.isPlaying) return;
+        stepFrame(appState.loopMode === 'rock' ? appState.direction : 1);
+      }, intervalMs);
     }
 
     function togglePlay() {
@@ -1382,13 +1419,13 @@
       try {
         appState.stageA.removeAllComponents();
 
-        // 同步並發：NGL 載入模型 + 直接解析全 MODEL 座標（保證拿到所有 750 幀 Float32Array）
         const [comp, rawFrames] = await Promise.all([
           appState.stageA.loadFile(source, { defaultRepresentation: false, asTrajectory: true }),
           parseMultiModelPdbCoords(source).catch(() => [])
         ]);
 
         appState.compA = comp;
+        appState.rawFramesA = rawFrames;
         dom.badgeTitleA.textContent = labelName.replace(/\.pdb(\.gz)?$/i, '');
 
         const seqTag = detectSequenceTag(labelName);
@@ -1441,6 +1478,10 @@
             appState.totalFramesA = 1;
             dom.bottomTimeline.classList.add('hidden');
           }
+          if (appState.compB) {
+            superimposeTrajectoryBToA();
+            applyRepresentations(false);
+          }
         };
 
         trajectory.signals.frameChanged.add(frameIndex => {
@@ -1478,6 +1519,7 @@
         ]);
 
         appState.compB = comp;
+        appState.rawFramesB = rawFrames;
         dom.badgeTitleB.textContent = labelName.replace(/\.pdb(\.gz)?$/i, '');
 
         normalizeAmberResidues(comp.structure);
@@ -1506,15 +1548,15 @@
 
         const setupFramesB = (count) => {
           appState.totalFramesB = count || rawFrames.length || 1;
+          const totalB = Math.max(appState.trajectoryB.frameCount || 1, appState.totalFramesB || 1);
+          appState.trajectoryB.setFrame(appState.currentFrameA % totalB);
           superimposeTrajectoryBToA();
           applyRepresentations(false);
           syncCameraBToA();
-          configureAndSyncPlayers();
-          if (appState.isPlaying && appState.totalFramesB > 1) trajCompB.trajectory.player.play();
         };
 
         trajCompB.trajectory.signals.frameChanged.add(() => {
-          applyKabschToStructureB();
+          alignStructureBToACurrentFrame();
           updateDynamicInteractionsAndHUD(appState.compA ? appState.compA.structure : null, comp.structure);
           updateDnaRungs(appState.stageB, comp, appState.dnaRungStubsB, false);
         });
@@ -1540,7 +1582,10 @@
       appState.stageA.handleResize();
       appState.stageB.handleResize();
       if (dom.fileSelectorB.value && !appState.compB) loadPdbFileB(dom.fileSelectorB.value);
-      else setTimeout(syncCameraBToA, 50);
+      else {
+        alignStructureBToACurrentFrame();
+        setTimeout(syncCameraBToA, 50);
+      }
     }
 
     function disableSplitMode() {
@@ -1648,21 +1693,17 @@
         appState.interpolateOn = !appState.interpolateOn;
         dom.interpolateStatus.textContent = appState.interpolateOn ? 'ON' : 'OFF';
         dom.interpolateStatus.className = appState.interpolateOn ? 'font-bold text-emerald-700' : 'font-bold text-slate-400';
-        configureAndSyncPlayers();
       });
       dom.btnSpeed.addEventListener('click', () => {
         const speeds = [5, 10, 15, 25];
         appState.fps = speeds[(speeds.indexOf(appState.fps) + 1) % speeds.length];
-        appState.interpolateStep = appState.fps >= 15 ? 2 : 5;
         dom.activeSpeedTag.textContent = `${appState.fps} FPS`;
         if (appState.isPlaying) startPlayback();
-        else configureAndSyncPlayers();
       });
       dom.btnLoopMode.addEventListener('click', () => {
         if (appState.loopMode === 'loop') { appState.loopMode = 'rock'; dom.loopLabel.textContent = '往返'; }
         else if (appState.loopMode === 'rock') { appState.loopMode = 'once'; dom.loopLabel.textContent = '單次'; }
         else { appState.loopMode = 'loop'; dom.loopLabel.textContent = '循環'; }
-        configureAndSyncPlayers();
       });
       dom.btnResetView.addEventListener('click', () => {
         if (appState.focusTarget !== 'overview') {
