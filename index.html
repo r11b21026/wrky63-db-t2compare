@@ -270,10 +270,10 @@
       interpolateOn: true, interpolateStep: 3, focusTarget: 'overview',
       showPlanes: true, showGhost: false,
       deltaOffsetA: 0, actualKResnoInPdbA: null, actualDGResnoInPdbA: null, actualB81ResnoInPdbA: null,
-      b81ResnameA: 'B81', focusAtomIndicesA: [], focusStickBondsA: [], compStepResnosA: null,
+      b81ResnameA: 'DA', focusAtomIndicesA: [], focusStickBondsA: [], compStepResnosA: null,
       currentDistance: 2.8, currentStepAngleA: 0, ghostCacheA: [], biiStatsA: null,
       deltaOffsetB: 0, actualKResnoInPdbB: null, actualDGResnoInPdbB: null, actualB81ResnoInPdbB: null,
-      b81ResnameB: 'B81', focusAtomIndicesB: [], focusStickBondsB: [], compStepResnosB: null,
+      b81ResnameB: 'DA', focusAtomIndicesB: [], focusStickBondsB: [], compStepResnosB: null,
       currentDistanceB: 2.8, currentStepAngleB: 0, ghostCacheB: [], biiStatsB: null,
       dnaRungStubsA: [], dnaRungStubsB: [], ssSchemeIds: null
     };
@@ -336,13 +336,23 @@
       hudBiiFlips: document.getElementById('hud-bii-flips')
     };
 
-    function getTrajectoryFrameArray(trajectory) {
-      if (!trajectory) return null;
-      if (Array.isArray(trajectory.frames) && trajectory.frames.length > 0) return trajectory.frames;
-      if (trajectory.frames && Array.isArray(trajectory.frames.coordinates) && trajectory.frames.coordinates.length > 0) {
-        return trajectory.frames.coordinates;
+    // 透過 NGL 標準 getFrame(idx, cb) 同步萃取所有幀座標陣列，解決 trajectory.frames 結構差異
+    function extractAllFrameCoords(trajectory) {
+      if (!trajectory) return [];
+      const count = trajectory.frameCount || 0;
+      const list = [];
+      for (let f = 0; f < count; f++) {
+        let frameCoords = null;
+        try {
+          trajectory.getFrame(f, (coords) => { frameCoords = coords; });
+        } catch (e) {}
+        if (!frameCoords && trajectory.frames) {
+          if (Array.isArray(trajectory.frames)) frameCoords = trajectory.frames[f];
+          else if (trajectory.frames.coordinates) frameCoords = trajectory.frames.coordinates[f];
+        }
+        if (frameCoords) list.push(frameCoords);
       }
-      return null;
+      return list;
     }
 
     function purgeShapeComponentsByName(stage, nameList) {
@@ -583,22 +593,27 @@
       return ATOM_ELEMENT_COLORS[ch] ? ch : 'C';
     }
 
-    function buildResidueHeavyStickBonds(structure, resObj) {
-      if (!resObj || !resObj.heavyAtomList || resObj.heavyAtomList.length === 0) return [];
-      const atoms = resObj.heavyAtomList.map(item => {
-        const ap = structure.getAtomProxy(item.index);
-        return { index: item.index, elem: item.elem, pos: [ap.x, ap.y, ap.z] };
+    // 合併相鄰兩個殘基的重原子一起計算共價鍵，包含跨殘基的 O3'–P 磷酸二酯鍵
+    function buildCombinedHeavyStickBonds(structure, resList) {
+      const combined = [];
+      resList.forEach(resObj => {
+        if (resObj && resObj.heavyAtomList) {
+          resObj.heavyAtomList.forEach(item => {
+            const ap = structure.getAtomProxy(item.index);
+            combined.push({ index: item.index, elem: item.elem, pos: [ap.x, ap.y, ap.z] });
+          });
+        }
       });
       const bonds = [];
-      for (let i = 0; i < atoms.length; i++) {
-        for (let j = i + 1; j < atoms.length; j++) {
+      for (let i = 0; i < combined.length; i++) {
+        for (let j = i + 1; j < combined.length; j++) {
           const d = Math.hypot(
-            atoms[i].pos[0] - atoms[j].pos[0],
-            atoms[i].pos[1] - atoms[j].pos[1],
-            atoms[i].pos[2] - atoms[j].pos[2]
+            combined[i].pos[0] - combined[j].pos[0],
+            combined[i].pos[1] - combined[j].pos[1],
+            combined[i].pos[2] - combined[j].pos[2]
           );
           if (d > 0.4 && d < 1.85) {
-            bonds.push({ i: atoms[i].index, j: atoms[j].index, elemI: atoms[i].elem, elemJ: atoms[j].elem });
+            bonds.push({ i: combined[i].index, j: combined[j].index, elemI: combined[i].elem, elemJ: combined[j].elem });
           }
         }
       }
@@ -659,18 +674,13 @@
         || nucleicResList.find(d => d.resno === STANDARD_TARGET_B81)
         || nucleicResList.find(d => d.resno === res82 - 1);
       const res81 = found81 ? found81.resno : STANDARD_TARGET_B81;
-      const name81 = found81 ? `${found81.resname.replace(/[35]$/, '')}${found81.resno}` : `B${res81}`;
+      // 只顯示鹼基名稱（如 DA / DT / DC / DG），不加數字編號
+      const name81 = found81 ? found81.resname.replace(/[35]$/, '') : 'DA';
 
       const focusAtomIndices = [];
-      const focusStickBonds = [];
-      if (found81) {
-        focusAtomIndices.push(...found81.heavyAtomIndices);
-        focusStickBonds.push(...buildResidueHeavyStickBonds(structure, found81));
-      }
-      if (found82) {
-        focusAtomIndices.push(...found82.heavyAtomIndices);
-        focusStickBonds.push(...buildResidueHeavyStickBonds(structure, found82));
-      }
+      if (found81) focusAtomIndices.push(...found81.heavyAtomIndices);
+      if (found82) focusAtomIndices.push(...found82.heavyAtomIndices);
+      const focusStickBonds = buildCombinedHeavyStickBonds(structure, [found81, found82]);
 
       let compStepResnos = null;
       if (found82 && found82.ringIndex !== null) {
@@ -714,7 +724,7 @@
 
     function precomputeTrajectoryAnalytics(comp, trajectory, info) {
       if (!comp || !trajectory) return null;
-      const frames = getTrajectoryFrameArray(trajectory);
+      const frames = extractAllFrameCoords(trajectory);
       const r81 = info.resObj81, r82 = info.resObj82;
       if (!r81 || !r82) return null;
 
@@ -724,7 +734,7 @@
       const ghostList = [];
       let meanStepAngle = null;
 
-      if (frames && ringIdx81.length >= 6 && ringIdx82.length >= 6) {
+      if (frames.length > 0 && ringIdx81.length >= 6 && ringIdx82.length >= 6) {
         const ghostCount = Math.min(15, frames.length);
         const ghostStep = Math.max(1, Math.floor(frames.length / ghostCount));
         let angleSum = 0, angleCount = 0;
@@ -758,7 +768,7 @@
 
         if ([c4p, c3p, o3p, pNext, o5pNext].every(x => x !== undefined)) {
           let biiCount = 0, flips = 0, prevIsBII = null, validFrames = 0;
-          if (frames) {
+          if (frames.length > 0) {
             for (let f = 0; f < frames.length; f++) {
               const c = frames[f];
               if (!c) continue;
@@ -902,7 +912,6 @@
       if (bondLine) {
         const mid = [(bondLine.p1[0] + bondLine.p2[0]) * 0.5, (bondLine.p1[1] + bondLine.p2[1]) * 0.5 + 0.35, (bondLine.p1[2] + bondLine.p2[2]) * 0.5];
         shape.addCylinder(bondLine.p1, bondLine.p2, [0.09, 0.64, 0.29], 0.055);
-        // NGL 3D 點陣字型不支援 Unicode Å，改為純 ASCII "A" 避免顯示菱形問號
         shape.addText(mid, [0.02, 0.37, 0.27], 1.25, `${bondLine.dist.toFixed(2)} A`);
       }
 
@@ -1174,10 +1183,9 @@
           sB.atomStore.z[i] = R[2][0] * dx + R[2][1] * dy + R[2][2] * dz + cp[2];
         }
       }
-      const framesB = getTrajectoryFrameArray(appState.trajectoryB);
-      if (framesB) {
-        framesB.forEach(frameCoords => transformCoordsArray(frameCoords));
-      }
+      const framesB = extractAllFrameCoords(appState.trajectoryB);
+      framesB.forEach(frameCoords => transformCoordsArray(frameCoords));
+
       if (appState.ghostCacheB) {
         appState.ghostCacheB.forEach(item => {
           transformCoordsArrayFlatten(item.center, R, cp, cq);
