@@ -101,7 +101,7 @@
     </div>
   </header>
 
-  <div id="left-hud-stack" class="absolute top-24 sm:top-16 left-2.5 sm:left-3 z-20 pointer-events-none flex flex-col items-start gap-1.5 sm:gap-2 max-w-[58vw] sm:max-w-[275px] max-h-[calc(100vh-11rem)] overflow-y-auto no-scrollbar">
+  <div id="left-hud-stack" class="absolute top-24 sm:top-16 left-2.5 sm:left-3 z-20 pointer-events-none flex flex-col items-start gap-1.5 sm:gap-2 max-w-[58vw] sm:max-w-[280px] max-h-[calc(100vh-11rem)] overflow-y-auto no-scrollbar">
     <div class="inline-flex items-center space-x-1.5 bg-white/95 backdrop-blur-md px-2.5 py-1 rounded-lg border border-cyan-300 text-[10px] sm:text-[11px] font-mono font-bold text-cyan-800 shadow-md max-w-full">
       <span class="px-1.5 py-0.5 rounded bg-cyan-100 text-cyan-800 border border-cyan-300 shrink-0">Panel A</span>
       <span id="badge-title-a" class="truncate text-slate-800">主結構</span>
@@ -117,8 +117,12 @@
           <span id="hud-angle-ref" class="text-[8px] sm:text-[9px] font-mono px-1.5 py-0.5 rounded font-bold bg-orange-50 border border-orange-300 text-orange-800">50-100ns 統計</span>
         </div>
         <div class="flex items-baseline justify-between">
-          <span class="text-[10px] text-slate-500">當下幀平面夾角:</span>
+          <span class="text-[10px] text-slate-500">當下幀瞬時夾角:</span>
           <span id="hud-angle-val" class="text-xs sm:text-sm font-mono font-bold text-orange-700">-- °</span>
+        </div>
+        <div class="flex items-baseline justify-between text-[9px] font-mono text-slate-600">
+          <span>本軌跡全幀實測均值:</span>
+          <strong id="hud-angle-traj-mean" class="text-slate-800">-- °</strong>
         </div>
         <div class="w-full bg-slate-200 h-1.5 rounded-full overflow-hidden flex relative">
           <div id="hud-angle-bar" class="h-full bg-orange-500 transition-all duration-150" style="width: 30%;"></div>
@@ -320,6 +324,7 @@
       focusBtnText: document.getElementById('focus-btn-text'),
       hudAngleRef: document.getElementById('hud-angle-ref'),
       hudAngleVal: document.getElementById('hud-angle-val'),
+      hudAngleTrajMean: document.getElementById('hud-angle-traj-mean'),
       hudAngleBar: document.getElementById('hud-angle-bar'),
       hudDistVal: document.getElementById('hud-distance-val'),
       hudDistBar: document.getElementById('hud-dist-bar'),
@@ -425,6 +430,81 @@
     function applySecondaryStructure(comp) {
       if (!comp || !comp.structure) return;
       try { if (comp.structure.autoSecondaryStructure) comp.structure.autoSecondaryStructure(); } catch (e) {}
+    }
+
+    // 關鍵修復：自動偵測無 TER 標記的斷鏈（例如兩股 12bp DNA 末端），重新指派 chainname 防止兩股末端黏成 U 型彎
+    function splitDisconnectedChains(structure) {
+      if (!structure || !structure.chainStore || !structure.residueStore) return;
+      const chainLetters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+      let chainCursor = 0;
+
+      const residueInfos = [];
+      structure.eachResidue(r => {
+        const rn = (r.resname || '').trim().toUpperCase();
+        const isDna = r.isNucleic() || /^(D[ATCG][35]?|[ATCG][35]?)$/.test(rn);
+        let o3p = null, pAtom = null, caAtom = null, cAtom = null, nAtom = null;
+        r.eachAtom(a => {
+          const an = a.atomname.trim();
+          if (an === "O3'") o3p = [a.x, a.y, a.z];
+          else if (an === "P") pAtom = [a.x, a.y, a.z];
+          else if (an === "CA") caAtom = [a.x, a.y, a.z];
+          else if (an === "C") cAtom = [a.x, a.y, a.z];
+          else if (an === "N") nAtom = [a.x, a.y, a.z];
+        });
+        residueInfos.push({
+          resIndex: r.index, chainIndex: r.chainIndex, resno: r.resno,
+          isProtein: r.isProtein(), isDna, o3p, pAtom, caAtom, cAtom, nAtom
+        });
+      });
+
+      const newChainIds = new Array(residueInfos.length);
+      for (let i = 0; i < residueInfos.length; i++) {
+        if (i === 0) {
+          newChainIds[i] = chainLetters[chainCursor];
+          continue;
+        }
+        const prev = residueInfos[i - 1];
+        const curr = residueInfos[i];
+        let isBreak = false;
+
+        if (prev.isProtein !== curr.isProtein || prev.isDna !== curr.isDna) {
+          isBreak = true;
+        } else if (prev.isDna && curr.isDna) {
+          if (prev.o3p && curr.pAtom) {
+            const d = Math.hypot(prev.o3p[0] - curr.pAtom[0], prev.o3p[1] - curr.pAtom[1], prev.o3p[2] - curr.pAtom[2]);
+            if (d > 3.5) isBreak = true;
+          } else if (Math.abs(curr.resno - prev.resno) > 1) {
+            isBreak = true;
+          }
+        } else if (prev.isProtein && curr.isProtein) {
+          if (prev.cAtom && curr.nAtom) {
+            const d = Math.hypot(prev.cAtom[0] - curr.nAtom[0], prev.cAtom[1] - curr.nAtom[1], prev.cAtom[2] - curr.nAtom[2]);
+            if (d > 3.0) isBreak = true;
+          }
+        }
+
+        if (isBreak && chainCursor + 1 < chainLetters.length) chainCursor++;
+        newChainIds[i] = chainLetters[chainCursor];
+      }
+
+      // 寫回 NGL chainStore 並重建 polymer 拓撲
+      const uniqueChains = [...new Set(newChainIds)];
+      const chainNameToIdx = new Map();
+      uniqueChains.forEach((cname, idx) => {
+        chainNameToIdx.set(cname, idx);
+        if (structure.chainStore.setChainname) structure.chainStore.setChainname(idx, cname);
+      });
+      structure.chainStore.count = uniqueChains.length;
+
+      for (let i = 0; i < residueInfos.length; i++) {
+        const cIdx = chainNameToIdx.get(newChainIds[i]);
+        structure.residueStore.chainIndex[residueInfos[i].resIndex] = cIdx;
+      }
+
+      try {
+        if (typeof structure.finalizeAtoms === 'function') structure.finalizeAtoms();
+        if (typeof structure.buildPolymerList === 'function') structure.buildPolymerList();
+      } catch (e) {}
     }
 
     function vecSub(a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
@@ -586,7 +666,6 @@
         focusStickBonds.push(...buildResidueHeavyStickBonds(structure, found82));
       }
 
-      // 精準尋找互補股 -1'/0'（先從空間最近且序列距離 >= 4 的互補鏈尋找，放寬距離閾值至 12 Å 避免抓不到）
       let compStepResnos = null;
       if (found82 && found82.ringIndex !== null) {
         const a0 = structure.getAtomProxy(found82.ringIndex);
@@ -600,9 +679,8 @@
           }
         });
         if (bestPartner0) {
-          // 找與 -1 位置 (found81) 配對的相鄰殘基（resno + 1 或 resno - 1 中離 found81 較近者）
-          const candNext = nucleicResList.find(d => d.resno === bestPartner0.resno + 1);
-          const candPrev = nucleicResList.find(d => d.resno === bestPartner0.resno - 1);
+          const candNext = nucleicResList.find(d => d.resno === bestPartner0.resno + 1 && d.chainname === bestPartner0.chainname) || nucleicResList.find(d => d.resno === bestPartner0.resno + 1);
+          const candPrev = nucleicResList.find(d => d.resno === bestPartner0.resno - 1 && d.chainname === bestPartner0.chainname) || nucleicResList.find(d => d.resno === bestPartner0.resno - 1);
           let partnerMinus1 = candNext || candPrev;
           if (candNext && candPrev && found81 && found81.ringIndex !== null) {
             const a81 = structure.getAtomProxy(found81.ringIndex);
@@ -638,10 +716,14 @@
       const ringIdx82 = SIX_RING_ATOMS.map(an => r82.ringIndices[an]).filter(x => x !== undefined);
 
       const ghostList = [];
+      let meanStepAngle = null;
+
       if (frames && ringIdx81.length >= 6 && ringIdx82.length >= 6) {
         const ghostCount = Math.min(15, frames.length);
         const ghostStep = Math.max(1, Math.floor(frames.length / ghostCount));
-        for (let f = 0; f < frames.length; f += ghostStep) {
+        let angleSum = 0, angleCount = 0;
+
+        for (let f = 0; f < frames.length; f++) {
           const coords = frames[f];
           if (!coords) continue;
           const pts81 = ringIdx81.map(idx => [coords[idx * 3], coords[idx * 3 + 1], coords[idx * 3 + 2]]);
@@ -650,12 +732,17 @@
           const p82 = fitRingPlane(pts82);
           if (p81 && p82) {
             if (vecDot(p81.normal, p82.normal) < 0) p81.normal = vecScale(p81.normal, -1);
-            ghostList.push({ center: p81.center, normal: p81.normal, ringPts: pts81 });
+            angleSum += computeInterPlaneAngle(p81, p82);
+            angleCount++;
+            if (f % ghostStep === 0 && ghostList.length < ghostCount) {
+              ghostList.push({ center: p81.center, normal: p81.normal, ringPts: pts81 });
+            }
           }
         }
+        if (angleCount > 0) meanStepAngle = angleSum / angleCount;
       }
 
-      let biiStats = null;
+      let biiStats = { occPct: 0, flips: 0, indices: null };
       if (info.compStepResnos) {
         const { res0Prime, resM1Prime } = info.compStepResnos;
         const upstream = res0Prime.resno < resM1Prime.resno ? res0Prime : resM1Prime;
@@ -693,7 +780,7 @@
           if (validFrames > 0) biiStats = { occPct: (biiCount / validFrames) * 100, flips, indices: { c4p, c3p, o3p, pNext, o5pNext } };
         }
       }
-      return { ghostList, biiStats };
+      return { ghostList, biiStats, meanStepAngle };
     }
 
     function renderBaseStepPlanes(stage, comp, isPanelA) {
@@ -761,7 +848,6 @@
       shapeComp.addRepresentation("buffer", { opacity: 0.28 });
     }
 
-    // 使用 NGL.Shape 動態繪製 -1 與 0 兩個 DNA 鹼基的鍵結（每幀徹底清除重建，絕無 NGL licorice 端點球殘留）
     function renderFocusOverlay(stage, comp, isPanelA, bondLine) {
       const shapeName = isPanelA ? "focus_overlay_a" : "focus_overlay_b";
       purgeShapeComponentsByName(stage, [shapeName]);
@@ -775,7 +861,6 @@
       const stickBonds = isPanelA ? appState.focusStickBondsA : appState.focusStickBondsB;
       const atomIndices = isPanelA ? appState.focusAtomIndicesA : appState.focusAtomIndicesB;
 
-      // 1. 畫出 -1 與 0 兩個位置 DNA 重原子的雙色半鍵與接合球
       const stickRadius = 0.19;
       stickBonds.forEach(b => {
         const a1 = st.getAtomProxy(b.i);
@@ -796,7 +881,6 @@
         shape.addSphere([ap.x, ap.y, ap.z], col, stickRadius);
       });
 
-      // 2. 標籤與氫鍵距離
       let posDG = null, posB81 = null;
       st.eachResidue(r => {
         if (r.resno === dgResno && !r.isProtein()) {
@@ -872,7 +956,7 @@
           }
         }
 
-        if (appState.biiStatsA) {
+        if (appState.biiStatsA && appState.biiStatsA.indices) {
           const { c4p, c3p, o3p, pNext, o5pNext } = appState.biiStatsA.indices;
           const getP = (idx) => { const a = structureA.getAtomProxy(idx); return [a.x, a.y, a.z]; };
           let diff = calculateDihedral(getP(c4p), getP(c3p), getP(o3p), getP(pNext)) - calculateDihedral(getP(c3p), getP(o3p), getP(pNext), getP(o5pNext));
@@ -906,7 +990,7 @@
           dom.hudBDistVal.textContent = `${distB.toFixed(2)} Å`;
           dom.hudBDistVal.className = distB <= DIST_CUTOFF ? 'text-emerald-700' : 'text-rose-700';
         }
-        if (appState.biiStatsB) {
+        if (appState.biiStatsB && appState.biiStatsB.indices) {
           const { c4p, c3p, o3p, pNext, o5pNext } = appState.biiStatsB.indices;
           const getP = (idx) => { const a = targetStructB.getAtomProxy(idx); return [a.x, a.y, a.z]; };
           let diff = calculateDihedral(getP(c4p), getP(c3p), getP(o3p), getP(pNext)) - calculateDihedral(getP(c3p), getP(o3p), getP(pNext), getP(o5pNext));
@@ -1228,6 +1312,7 @@
         dom.hudAngleRef.textContent = (seqTag && PAPER_BENCHMARKS[seqTag]) ? `${seqTag} 均值: ${PAPER_BENCHMARKS[seqTag].angle}` : `50-100ns 統計`;
 
         normalizeAmberResidues(comp.structure);
+        splitDisconnectedChains(comp.structure);
         applySecondaryStructure(comp);
         const info = analyzeStructureCommon(comp.structure);
         appState.deltaOffsetA = info.deltaOffset;
@@ -1250,6 +1335,9 @@
           if (analytics) {
             appState.ghostCacheA = analytics.ghostList;
             appState.biiStatsA = analytics.biiStats;
+            if (analytics.meanStepAngle !== null) {
+              dom.hudAngleTrajMean.textContent = `${analytics.meanStepAngle.toFixed(2)} °`;
+            }
             if (analytics.biiStats) {
               dom.hudBiiOcc.textContent = `${analytics.biiStats.occPct.toFixed(1)} %`;
               dom.hudBiiFlips.textContent = `${analytics.biiStats.flips} 次`;
@@ -1305,6 +1393,7 @@
         dom.badgeTitleB.textContent = labelName.replace(/\.pdb(\.gz)?$/i, '');
 
         normalizeAmberResidues(comp.structure);
+        splitDisconnectedChains(comp.structure);
         applySecondaryStructure(comp);
         const info = analyzeStructureCommon(comp.structure);
         appState.deltaOffsetB = info.deltaOffset;
