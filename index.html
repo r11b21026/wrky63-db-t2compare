@@ -17,7 +17,7 @@
     }
     input[type=range] { accent-color: #0284c7; }
     .custom-bottom-timeline { bottom: calc(3.6rem + env(safe-area-inset-bottom, 0px)); }
-    @media (min-width: 640px) { .custom-bottom-timeline { bottom: 2.6rem; } }
+    @media (min-width: 640px) { .custom-bottom-timeline { bottom: 2.2rem; } }
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
   </style>
@@ -218,6 +218,13 @@
   <!-- 底部播放控制器 -->
   <footer id="bottom-timeline" class="hidden absolute custom-bottom-timeline left-2.5 right-2.5 sm:left-12 sm:right-12 z-20 pointer-events-none flex flex-col items-center">
     <div class="bg-white/95 backdrop-blur-md border border-slate-300 w-full max-w-xl rounded-2xl px-3 py-2 sm:px-4 sm:py-2.5 shadow-xl pointer-events-auto flex flex-col gap-1.5 sm:gap-2">
+
+      <!-- Rep 1 / Rep 2 / Rep 3 快捷跳轉列 -->
+      <div id="rep-jump-bar" class="hidden flex items-center justify-between gap-1.5 pb-1 border-b border-slate-200">
+        <span class="text-[10px] font-mono font-bold text-slate-500">快速跳轉軌跡:</span>
+        <div id="rep-buttons-container" class="flex items-center gap-1.5"></div>
+      </div>
+
       <div class="flex items-center justify-between text-[10px] sm:text-[11px] font-mono text-slate-600 px-0.5">
         <span>Frame: <strong id="slider-curr-frame" class="text-cyan-700">0</strong> / <span id="slider-total-frame">0</span></span>
         <span class="text-amber-700 font-bold" id="sim-time-display">Rep 1 | 50.00 ns (50–100 ns)</span>
@@ -312,35 +319,28 @@
       actualDGResnoInPdbA: null,
       actualB81ResnoInPdbA: null,
       b81ResnameA: 'B81',
+      focusAtomIndicesA: [],
       compStepResnosA: null,
-      dynamicPairsA: [],
       currentDistance: 2.8,
       currentStepAngleA: 0,
       ghostCacheA: [],
       biiStatsA: null,
-      planeShapeCompA: null,
-      ghostShapeCompA: null,
-      labelShapeCompA: null,
 
       deltaOffsetB: 0,
       actualKResnoInPdbB: null,
       actualDGResnoInPdbB: null,
       actualB81ResnoInPdbB: null,
       b81ResnameB: 'B81',
+      focusAtomIndicesB: [],
       compStepResnosB: null,
-      dynamicPairsB: [],
       currentDistanceB: 2.8,
       currentStepAngleB: 0,
       ghostCacheB: [],
       biiStatsB: null,
-      planeShapeCompB: null,
-      ghostShapeCompB: null,
-      labelShapeCompB: null,
 
-      dnaRungStubsA: [], ladderShapeCompA: null,
-      dnaRungStubsB: [], ladderShapeCompB: null,
-      ssSchemeIds: null,
-      distRepA: null, distRepB: null
+      dnaRungStubsA: [],
+      dnaRungStubsB: [],
+      ssSchemeIds: null
     };
 
     lucide.createIcons();
@@ -372,6 +372,8 @@
       loadingOverlay: document.getElementById('loading-overlay'),
       loadingText: document.getElementById('loading-text'),
       bottomTimeline: document.getElementById('bottom-timeline'),
+      repJumpBar: document.getElementById('rep-jump-bar'),
+      repButtonsContainer: document.getElementById('rep-buttons-container'),
       slider: document.getElementById('trajectory-slider'),
       sliderCurr: document.getElementById('slider-curr-frame'),
       sliderTotal: document.getElementById('slider-total-frame'),
@@ -404,6 +406,18 @@
       hudBiiFlips: document.getElementById('hud-bii-flips')
     };
 
+    // 徹底清除舞台上指定名稱的舊 Shape 元件，防止任何殘影或幾何殘留
+    function purgeShapeComponentsByName(stage, nameList) {
+      if (!stage || !stage.compList) return;
+      const toRemove = stage.compList.filter(c => c && nameList.includes(c.name));
+      toRemove.forEach(c => {
+        try {
+          stage.removeComponent(c);
+          if (typeof c.dispose === 'function') c.dispose();
+        } catch (e) {}
+      });
+    }
+
     function showLoading(text) {
       dom.loadingText.textContent = text;
       dom.loadingOverlay.classList.remove('opacity-0', 'pointer-events-none');
@@ -423,12 +437,53 @@
       return null;
     }
 
+    function buildRepJumpButtons(totalFrames) {
+      dom.repButtonsContainer.innerHTML = '';
+      if (totalFrames >= 500 && totalFrames % FRAMES_PER_REPLICA === 0) {
+        const numReps = Math.floor(totalFrames / FRAMES_PER_REPLICA);
+        for (let r = 0; r < numReps; r++) {
+          const startFrame = r * FRAMES_PER_REPLICA;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.dataset.repIndex = String(r);
+          btn.dataset.startFrame = String(startFrame);
+          btn.className = 'rep-jump-btn px-2 py-0.5 rounded-md text-[10px] font-mono font-bold border transition bg-slate-100 border-slate-300 text-slate-700 hover:bg-cyan-50 hover:border-cyan-400 hover:text-cyan-800';
+          btn.textContent = `Rep ${r + 1} (${startFrame})`;
+          btn.addEventListener('click', () => {
+            pausePlayback();
+            setFrame(startFrame);
+          });
+          dom.repButtonsContainer.appendChild(btn);
+        }
+        dom.repJumpBar.classList.remove('hidden');
+        dom.repJumpBar.classList.add('flex');
+      } else {
+        dom.repJumpBar.classList.add('hidden');
+        dom.repJumpBar.classList.remove('flex');
+      }
+    }
+
+    function highlightActiveRepButton(frameIdx, totalFrames) {
+      if (totalFrames < 500 || totalFrames % FRAMES_PER_REPLICA !== 0) return;
+      const activeRep = Math.floor(frameIdx / FRAMES_PER_REPLICA);
+      const btns = dom.repButtonsContainer.querySelectorAll('.rep-jump-btn');
+      btns.forEach(btn => {
+        const idx = parseInt(btn.dataset.repIndex, 10);
+        if (idx === activeRep) {
+          btn.className = 'rep-jump-btn px-2 py-0.5 rounded-md text-[10px] font-mono font-bold border transition bg-cyan-600 border-cyan-700 text-white shadow-sm';
+        } else {
+          btn.className = 'rep-jump-btn px-2 py-0.5 rounded-md text-[10px] font-mono font-bold border transition bg-slate-100 border-slate-300 text-slate-700 hover:bg-cyan-50 hover:border-cyan-400 hover:text-cyan-800';
+        }
+      });
+    }
+
     function updateTimeDisplay(frameIdx, totalFrames) {
       if (totalFrames >= 500 && totalFrames % FRAMES_PER_REPLICA === 0) {
         const repNum = Math.floor(frameIdx / FRAMES_PER_REPLICA) + 1;
         const localFrame = frameIdx % FRAMES_PER_REPLICA;
         const currNs = WINDOW_START_NS + (localFrame / (FRAMES_PER_REPLICA - 1)) * WINDOW_SPAN_NS;
         dom.simTimeDisplay.textContent = `Rep ${repNum} | ${currNs.toFixed(2)} ns (50–100 ns)`;
+        highlightActiveRepButton(frameIdx, totalFrames);
       } else {
         const ratio = totalFrames > 1 ? frameIdx / (totalFrames - 1) : 0;
         const currNs = WINDOW_START_NS + ratio * WINDOW_SPAN_NS;
@@ -515,6 +570,13 @@
       return (Math.acos(clamped) * 180) / Math.PI;
     }
 
+    function isHeavyAtomName(aname) {
+      const clean = (aname || '').trim().toUpperCase();
+      if (!clean) return false;
+      if (clean.startsWith('H') || /^[0-9]+H/.test(clean)) return false;
+      return true;
+    }
+
     function analyzeStructureCommon(structure) {
       const nucleicResList = [];
       const protResList = [];
@@ -522,15 +584,17 @@
       structure.eachResidue(r => {
         const rn = (r.resname || '').trim().toUpperCase();
         if (r.isProtein()) {
-          protResList.push({ resno: r.resno, code: AA_MAP[rn] || 'X', resname: rn });
+          protResList.push({ resno: r.resno, code: AA_MAP[rn] || 'X', resname: rn, resObj: r });
         } else {
           const isDna = r.isNucleic() || /^(D[ATCG][35]?|[ATCG][35]?)$/.test(rn);
           if (isDna) {
             let backboneAtom = null, baseRing = null;
             const ringIndices = {};
             const bbIndices = {};
+            const heavyAtomIndices = [];
             r.eachAtom(a => {
               const aname = a.atomname.trim();
+              if (isHeavyAtomName(aname)) heavyAtomIndices.push(a.index);
               if (aname === "P") backboneAtom = a.index;
               if (!backboneAtom && (aname === "C4'" || aname === "C3'" || aname === "C1'")) backboneAtom = a.index;
               if (SIX_RING_ATOMS.includes(aname)) {
@@ -548,8 +612,10 @@
               ringIndex: baseRing,
               ringIndices,
               bbIndices,
+              heavyAtomIndices,
               resname: rn,
-              resno: r.resno
+              resno: r.resno,
+              chainname: r.chainname
             });
           }
         }
@@ -568,9 +634,16 @@
       const actualKResno = STANDARD_TARGET_K - deltaOffset;
       const found82 = nucleicResList.find(d => d.resno === STANDARD_TARGET_DG) || nucleicResList[0];
       const res82 = found82 ? found82.resno : STANDARD_TARGET_DG;
-      const found81 = nucleicResList.find(d => d.resno === STANDARD_TARGET_B81) || nucleicResList.find(d => d.resno === res82 - 1);
+      const found81 = nucleicResList.find(d => d.resno === STANDARD_TARGET_B81 && (!found82 || d.chainname === found82.chainname))
+        || nucleicResList.find(d => d.resno === STANDARD_TARGET_B81)
+        || nucleicResList.find(d => d.resno === res82 - 1);
       const res81 = found81 ? found81.resno : STANDARD_TARGET_B81;
       const name81 = found81 ? `${found81.resname.replace(/[35]$/, '')}${found81.resno}` : `B${res81}`;
+
+      // 精準蒐集只有「-1 位置 DNA (found81)」與「0 位置 DNA (found82)」的重原子索引，絕不選到其他任何 DNA 或蛋白
+      const focusAtomIndices = [];
+      if (found81 && found81.heavyAtomIndices) focusAtomIndices.push(...found81.heavyAtomIndices);
+      if (found82 && found82.heavyAtomIndices) focusAtomIndices.push(...found82.heavyAtomIndices);
 
       let compStepResnos = null;
       if (found82 && found82.ringIndex !== null) {
@@ -599,6 +672,7 @@
       return {
         deltaOffset, actualKResno,
         actualDGResno: res82, actualB81Resno: res81, b81Resname: name81,
+        focusAtomIndices,
         resObj82: found82, resObj81: found81,
         compStepResnos, rungs
       };
@@ -679,14 +753,8 @@
     }
 
     function renderBaseStepPlanes(stage, comp, isPanelA) {
-      if (isPanelA && appState.planeShapeCompA) {
-        stage.removeComponent(appState.planeShapeCompA);
-        appState.planeShapeCompA = null;
-      }
-      if (!isPanelA && appState.planeShapeCompB) {
-        stage.removeComponent(appState.planeShapeCompB);
-        appState.planeShapeCompB = null;
-      }
+      const shapeName = isPanelA ? "step_planes_a" : "step_planes_b";
+      purgeShapeComponentsByName(stage, [shapeName]);
       if (!comp || !appState.showPlanes) return;
 
       const b81Res = isPanelA ? appState.actualB81ResnoInPdbA : appState.actualB81ResnoInPdbB;
@@ -731,7 +799,7 @@
         dom.hudBAngleVal.textContent = `${angleDeg.toFixed(2)} °`;
       }
 
-      const shape = new NGL.Shape(isPanelA ? "step_planes_a" : "step_planes_b");
+      const shape = new NGL.Shape(shapeName);
       const discRadius = 2.25;
       const arrowLen = 3.1;
 
@@ -749,26 +817,17 @@
 
       const shapeComp = stage.addComponentFromObject(shape);
       shapeComp.addRepresentation("buffer", { opacity: 0.58 });
-
-      if (isPanelA) appState.planeShapeCompA = shapeComp;
-      else appState.planeShapeCompB = shapeComp;
     }
 
     function renderGhostOverlay(stage, isPanelA) {
-      if (isPanelA && appState.ghostShapeCompA) {
-        stage.removeComponent(appState.ghostShapeCompA);
-        appState.ghostShapeCompA = null;
-      }
-      if (!isPanelA && appState.ghostShapeCompB) {
-        stage.removeComponent(appState.ghostShapeCompB);
-        appState.ghostShapeCompB = null;
-      }
+      const shapeName = isPanelA ? "ghost_overlay_a" : "ghost_overlay_b";
+      purgeShapeComponentsByName(stage, [shapeName]);
       if (!appState.showGhost) return;
 
       const cache = isPanelA ? appState.ghostCacheA : appState.ghostCacheB;
       if (!cache || cache.length === 0) return;
 
-      const shape = new NGL.Shape(isPanelA ? "ghost_overlay_a" : "ghost_overlay_b");
+      const shape = new NGL.Shape(shapeName);
       const ghostColor = [0.39, 0.40, 0.95];
 
       cache.forEach(item => {
@@ -782,16 +841,14 @@
 
       const shapeComp = stage.addComponentFromObject(shape);
       shapeComp.addRepresentation("buffer", { opacity: 0.28 });
-
-      if (isPanelA) appState.ghostShapeCompA = shapeComp;
-      else appState.ghostShapeCompB = shapeComp;
     }
 
     function updateDynamicInteractionsAndHUD(structureA, structureB) {
       const DIST_CUTOFF = 3.5;
+      let bondLineA = null;
+      let bondLineB = null;
 
       if (structureA && appState.actualKResnoInPdbA) {
-        appState.dynamicPairsA = [];
         let nzAtom = null, ceAtom = null, hzAtoms = [], targetO6 = null;
 
         structureA.eachResidue(r => {
@@ -828,7 +885,7 @@
           }
 
           const isBondFormed = (dist <= DIST_CUTOFF) && angleValid;
-          if (isBondFormed) appState.dynamicPairsA.push([nzAtom.index, targetO6.index]);
+          if (isBondFormed) bondLineA = { p1: [nzAtom.x, nzAtom.y, nzAtom.z], p2: [targetO6.x, targetO6.y, targetO6.z], dist };
 
           dom.hudDistVal.textContent = `${dist.toFixed(2)} Å`;
           const pct = Math.min(100, Math.max(0, ((dist - 2.0) / 3.0) * 100));
@@ -868,7 +925,6 @@
 
       const targetStructB = structureB || (appState.compB ? appState.compB.structure : null);
       if (targetStructB && appState.actualKResnoInPdbB) {
-        appState.dynamicPairsB = [];
         let nzB = null, targetO6B = null;
         targetStructB.eachResidue(r => {
           const rn = (r.resname || '').trim().toUpperCase();
@@ -882,7 +938,7 @@
         if (nzB && targetO6B) {
           const distB = Math.hypot(nzB.x - targetO6B.x, nzB.y - targetO6B.y, nzB.z - targetO6B.z);
           appState.currentDistanceB = distB;
-          if (distB <= DIST_CUTOFF) appState.dynamicPairsB.push([nzB.index, targetO6B.index]);
+          if (distB <= DIST_CUTOFF) bondLineB = { p1: [nzB.x, nzB.y, nzB.z], p2: [targetO6B.x, targetO6B.y, targetO6B.z], dist: distB };
           dom.hudBDistVal.textContent = `${distB.toFixed(2)} Å`;
           dom.hudBDistVal.className = distB <= DIST_CUTOFF ? 'text-emerald-700' : 'text-rose-700';
         }
@@ -896,45 +952,26 @@
         }
       }
 
-      updateDistanceRepresentations();
+      renderFocusOverlay(appState.stageA, appState.compA, true, bondLineA);
+      if (appState.compB) renderFocusOverlay(appState.stageB, appState.compB, false, bondLineB);
       renderBaseStepPlanes(appState.stageA, appState.compA, true);
       if (appState.compB) renderBaseStepPlanes(appState.stageB, appState.compB, false);
     }
 
-    function updateDistanceRepresentations() {
-      if (appState.compA && appState.distRepA) { appState.compA.removeRepresentation(appState.distRepA); appState.distRepA = null; }
-      if (appState.compB && appState.distRepB) { appState.compB.removeRepresentation(appState.distRepB); appState.distRepB = null; }
+    // 統一管理特寫模式下的標註與氫鍵虛線（每次更新前徹底清除舊物件，零殘留）
+    function renderFocusOverlay(stage, comp, isPanelA, bondLine) {
+      const shapeName = isPanelA ? "focus_overlay_a" : "focus_overlay_b";
+      purgeShapeComponentsByName(stage, [shapeName]);
+      if (!comp || appState.focusTarget !== 'interface') return;
 
-      if (appState.focusTarget !== 'interface') return;
-
-      if (appState.compA && appState.dynamicPairsA.length > 0) {
-        appState.distRepA = appState.compA.addRepresentation('distance', {
-          atomPair: appState.dynamicPairsA, color: '#16a34a', radius: 0.055, dashLength: 0.22,
-          labelUnit: 'angstrom', labelSize: 1.35, labelColor: '#065f46', labelBackground: false
-        });
-      }
-      if (appState.compB && appState.dynamicPairsB.length > 0) {
-        appState.distRepB = appState.compB.addRepresentation('distance', {
-          atomPair: appState.dynamicPairsB, color: '#16a34a', radius: 0.055, dashLength: 0.22,
-          labelUnit: 'angstrom', labelSize: 1.35, labelColor: '#065f46', labelBackground: false
-        });
-      }
-    }
-
-    function buildFocusLabels(stage, comp, isPanelA) {
-      if (!comp || appState.focusTarget === 'overview') return null;
       const st = comp.structure;
-      const shape = new NGL.Shape(isPanelA ? "clean_labels_a" : "clean_labels_b");
-      const kResno = isPanelA ? appState.actualKResnoInPdbA : appState.actualKResnoInPdbB;
+      const shape = new NGL.Shape(shapeName);
       const dgResno = isPanelA ? appState.actualDGResnoInPdbA : appState.actualDGResnoInPdbB;
       const b81Resno = isPanelA ? appState.actualB81ResnoInPdbA : appState.actualB81ResnoInPdbB;
       const b81Name = isPanelA ? appState.b81ResnameA : appState.b81ResnameB;
 
-      let posK = null, posDG = null, posB81 = null;
+      let posDG = null, posB81 = null;
       st.eachResidue(r => {
-        if (r.resno === kResno && r.isProtein()) {
-          r.eachAtom(a => { if (a.atomname.trim() === 'NZ') posK = [a.x, a.y + 0.9, a.z]; });
-        }
         if (r.resno === dgResno && !r.isProtein()) {
           r.eachAtom(a => { if (a.atomname.trim() === 'O6') posDG = [a.x, a.y + 0.9, a.z]; });
         }
@@ -943,21 +980,29 @@
         }
       });
 
-      if (posK) shape.addText(posK, [0.71, 0.33, 0.04], 1.45, `K114`);
       if (posDG) shape.addText(posDG, [0.02, 0.47, 0.34], 1.45, `0: DG`);
       if (posB81) shape.addText(posB81, [0.85, 0.33, 0.02], 1.45, `-1: ${b81Name}`);
 
+      if (bondLine) {
+        const mid = [
+          (bondLine.p1[0] + bondLine.p2[0]) * 0.5,
+          (bondLine.p1[1] + bondLine.p2[1]) * 0.5 + 0.35,
+          (bondLine.p1[2] + bondLine.p2[2]) * 0.5
+        ];
+        shape.addCylinder(bondLine.p1, bondLine.p2, [0.09, 0.64, 0.29], 0.055);
+        shape.addText(mid, [0.02, 0.37, 0.27], 1.25, `${bondLine.dist.toFixed(2)} Å`);
+      }
+
       const shapeComp = stage.addComponentFromObject(shape);
       shapeComp.addRepresentation("buffer");
-      return shapeComp;
     }
 
     function updateDnaRungs(stage, comp, stubs, isPanelA) {
-      if (isPanelA && appState.ladderShapeCompA) { stage.removeComponent(appState.ladderShapeCompA); appState.ladderShapeCompA = null; }
-      if (!isPanelA && appState.ladderShapeCompB) { stage.removeComponent(appState.ladderShapeCompB); appState.ladderShapeCompB = null; }
+      const shapeName = isPanelA ? "rungs_a" : "rungs_b";
+      purgeShapeComponentsByName(stage, [shapeName]);
       if (!comp || !stubs || stubs.length === 0) return;
 
-      const shape = new NGL.Shape(isPanelA ? "rungs_a" : "rungs_b");
+      const shape = new NGL.Shape(shapeName);
       const structure = comp.structure;
       const palette = { 'A': [0.22, 0.35, 0.95], 'T': [0.92, 0.28, 0.35], 'C': [0.95, 0.58, 0.20], 'G': [0.15, 0.80, 0.25] };
       const getCol = (rn) => palette[(rn || '').trim().toUpperCase().replace(/^D/, '').replace(/[35]$/, '')] || [0.8, 0.84, 0.89];
@@ -978,10 +1023,7 @@
 
       const isFocus = appState.focusTarget !== 'overview';
       const sc = stage.addComponentFromObject(shape);
-      sc.addRepresentation("buffer", { opacity: isFocus ? 0.18 : 0.88 });
-
-      if (isPanelA) appState.ladderShapeCompA = sc;
-      else appState.ladderShapeCompB = sc;
+      sc.addRepresentation("buffer", { opacity: isFocus ? 0.16 : 0.88 });
     }
 
     function applyRepresentations(isPanelA) {
@@ -993,7 +1035,7 @@
       const isFocus = appState.focusTarget === 'interface';
       const bgOpacity = isFocus ? 0.18 : 0.95;
 
-      // 1. 沒特寫時只顯示純淨 Cartoon
+      // 1. 蛋白質與 DNA 基底 Cartoon
       comp.addRepresentation('cartoon', {
         sele: 'protein and (_C or _N or _O or _S) and not (_ZN or :ZN or [ZN] or zinc)',
         colorScheme: appState.ssSchemeIds.pymol_ss,
@@ -1005,16 +1047,12 @@
         color: '#7dd3fc', radiusType: 'size', radiusSize: 0.55, opacity: bgOpacity
       });
 
-      // 2. 只有特寫模式才顯示乾淨的 Licorice（嚴格排除所有含 H 開頭或數字+H 的 AMBER 氫原子名稱）
+      // 2. 特寫模式時：精準只讓「-1 與 0 這兩個位置的 DNA」變成 Licorice（使用精確原子索引 @idx1,idx2,...）
       if (isFocus) {
-        const kRes = isPanelA ? appState.actualKResnoInPdbA : appState.actualKResnoInPdbB;
-        const b81Res = isPanelA ? appState.actualB81ResnoInPdbA : appState.actualB81ResnoInPdbB;
-        const dgRes = isPanelA ? appState.actualDGResnoInPdbA : appState.actualDGResnoInPdbB;
-        if (kRes && b81Res && dgRes) {
-          const heavyOnly = 'not hydrogen and not _H and not (*.H* or *.1H* or *.2H* or *.3H*)';
-          const keySele = `((${kRes} and protein) or ((${b81Res} or ${dgRes}) and not protein)) and (${heavyOnly})`;
+        const idxList = isPanelA ? appState.focusAtomIndicesA : appState.focusAtomIndicesB;
+        if (idxList && idxList.length > 0) {
           comp.addRepresentation('licorice', {
-            sele: keySele,
+            sele: `@${idxList.join(',')}`,
             colorScheme: 'element',
             radius: 0.22,
             multipleBond: 'off',
@@ -1033,15 +1071,7 @@
       updateDnaRungs(stage, comp, stubs, isPanelA);
       renderBaseStepPlanes(stage, comp, isPanelA);
       renderGhostOverlay(stage, isPanelA);
-      updateDistanceRepresentations();
-
-      if (isPanelA) {
-        if (appState.labelShapeCompA) { stage.removeComponent(appState.labelShapeCompA); appState.labelShapeCompA = null; }
-        appState.labelShapeCompA = buildFocusLabels(stage, comp, true);
-      } else {
-        if (appState.labelShapeCompB) { stage.removeComponent(appState.labelShapeCompB); appState.labelShapeCompB = null; }
-        appState.labelShapeCompB = buildFocusLabels(stage, comp, false);
-      }
+      updateDynamicInteractionsAndHUD(appState.compA ? appState.compA.structure : null, appState.compB ? appState.compB.structure : null);
     }
 
     function computeKabschRigidParams(ptsP, ptsQ) {
@@ -1272,11 +1302,9 @@
     }
 
     function getFocusSelectionString(isPanelA) {
-      const kRes = isPanelA ? appState.actualKResnoInPdbA : appState.actualKResnoInPdbB;
-      const b81Res = isPanelA ? appState.actualB81ResnoInPdbA : appState.actualB81ResnoInPdbB;
-      const dgRes = isPanelA ? appState.actualDGResnoInPdbA : appState.actualDGResnoInPdbB;
-      if (!kRes) return null;
-      return `(${kRes} and protein) or ((${b81Res} or ${dgRes}) and not protein)`;
+      const idxList = isPanelA ? appState.focusAtomIndicesA : appState.focusAtomIndicesB;
+      if (!idxList || idxList.length === 0) return null;
+      return `@${idxList.join(',')}`;
     }
 
     function toggleInterfaceFocus() {
@@ -1320,10 +1348,6 @@
 
       try {
         appState.stageA.removeAllComponents();
-        appState.ladderShapeCompA = null;
-        appState.planeShapeCompA = null;
-        appState.ghostShapeCompA = null;
-        appState.labelShapeCompA = null;
 
         const comp = await appState.stageA.loadFile(source, { defaultRepresentation: false, asTrajectory: true });
         appState.compA = comp;
@@ -1345,6 +1369,7 @@
         appState.actualDGResnoInPdbA = info.actualDGResno;
         appState.actualB81ResnoInPdbA = info.actualB81Resno;
         appState.b81ResnameA = info.b81Resname;
+        appState.focusAtomIndicesA = info.focusAtomIndices;
         appState.compStepResnosA = info.compStepResnos;
         appState.dnaRungStubsA = info.rungs;
 
@@ -1364,12 +1389,12 @@
             }
           }
           applyRepresentations(true);
-          updateDynamicInteractionsAndHUD(comp.structure, appState.compB ? appState.compB.structure : null);
 
           if (count > 1) {
             appState.totalFramesA = count;
             dom.slider.max = count - 1;
             dom.sliderTotal.textContent = String(count - 1);
+            buildRepJumpButtons(count);
             updateTimeDisplay(0, count);
             dom.bottomTimeline.classList.remove('hidden');
             dom.bottomTimeline.classList.add('flex');
@@ -1411,10 +1436,6 @@
 
       try {
         appState.stageB.removeAllComponents();
-        appState.ladderShapeCompB = null;
-        appState.planeShapeCompB = null;
-        appState.ghostShapeCompB = null;
-        appState.labelShapeCompB = null;
 
         const comp = await appState.stageB.loadFile(source, { defaultRepresentation: false, asTrajectory: true });
         appState.compB = comp;
@@ -1428,6 +1449,7 @@
         appState.actualDGResnoInPdbB = info.actualDGResno;
         appState.actualB81ResnoInPdbB = info.actualB81Resno;
         appState.b81ResnameB = info.b81Resname;
+        appState.focusAtomIndicesB = info.focusAtomIndices;
         appState.compStepResnosB = info.compStepResnos;
         appState.dnaRungStubsB = info.rungs;
 
@@ -1444,7 +1466,6 @@
           }
           superimposeTrajectoryBToA();
           applyRepresentations(false);
-          updateDynamicInteractionsAndHUD(appState.compA ? appState.compA.structure : null, comp.structure);
           syncCameraBToA();
           configureAndSyncPlayers();
           if (appState.isPlaying && count > 1) trajCompB.trajectory.player.play();
@@ -1589,71 +1610,4 @@
 
       dom.btnToggleGhost.addEventListener('click', () => {
         appState.showGhost = !appState.showGhost;
-        dom.ghostStatus.textContent = appState.showGhost ? 'ON' : 'OFF';
-        dom.ghostStatus.className = appState.showGhost ? 'font-bold text-indigo-700' : 'font-bold text-slate-400';
-        renderGhostOverlay(appState.stageA, true);
-        if (appState.compB) renderGhostOverlay(appState.stageB, false);
-      });
-
-      dom.btnToggleInterpolate.addEventListener('click', () => {
-        appState.interpolateOn = !appState.interpolateOn;
-        dom.interpolateStatus.textContent = appState.interpolateOn ? 'ON' : 'OFF';
-        dom.interpolateStatus.className = appState.interpolateOn ? 'font-bold text-emerald-700' : 'font-bold text-slate-400';
-        configureAndSyncPlayers();
-      });
-
-      dom.btnSpeed.addEventListener('click', () => {
-        const speeds = [5, 10, 15, 25];
-        appState.fps = speeds[(speeds.indexOf(appState.fps) + 1) % speeds.length];
-        appState.interpolateStep = appState.fps >= 15 ? 2 : 5;
-        dom.activeSpeedTag.textContent = `${appState.fps} FPS`;
-        if (appState.isPlaying) startPlayback();
-        else configureAndSyncPlayers();
-      });
-
-      dom.btnLoopMode.addEventListener('click', () => {
-        if (appState.loopMode === 'loop') { appState.loopMode = 'rock'; dom.loopLabel.textContent = '往返'; }
-        else if (appState.loopMode === 'rock') { appState.loopMode = 'once'; dom.loopLabel.textContent = '單次'; }
-        else { appState.loopMode = 'loop'; dom.loopLabel.textContent = '循環'; }
-        configureAndSyncPlayers();
-      });
-
-      dom.btnResetView.addEventListener('click', () => {
-        if (appState.focusTarget !== 'overview') {
-          toggleInterfaceFocus();
-        } else {
-          if (appState.compA) appState.compA.autoView(350);
-          setTimeout(syncCameraBToA, 370);
-        }
-      });
-
-      dom.btnFocusInterface.addEventListener('click', toggleInterfaceFocus);
-
-      window.addEventListener('keydown', e => {
-        if (['INPUT', 'SELECT'].includes(e.target.tagName)) return;
-        if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
-        else if (e.code === 'ArrowRight') dom.btnNextFrame.click();
-        else if (e.code === 'ArrowLeft') dom.btnPrevFrame.click();
-        else if (e.key === 'r' || e.key === 'R') dom.btnResetView.click();
-      });
-    }
-
-    window.addEventListener('load', () => {
-      registerCustomColorSchemes();
-      const stageConfig = {
-        backgroundColor: '#ffffff', cameraType: 'perspective',
-        ambientColor: 0xffffff, ambientIntensity: 0.60,
-        lightColor: 0xffffff, lightIntensity: 0.90,
-        clipNear: 0, clipFar: 100, fogNear: 100, fogFar: 100,
-        sampleLevel: 0, impostor: false
-      };
-      appState.stageA = new NGL.Stage('viewport-a', stageConfig);
-      appState.stageB = new NGL.Stage('viewport-b', stageConfig);
-      initCameraSync();
-      window.addEventListener('resize', () => { appState.stageA.handleResize(); appState.stageB.handleResize(); });
-      initEvents();
-      scanFolderFiles();
-    });
-  </script>
-</body>
-</html>
+        dom.ghost
