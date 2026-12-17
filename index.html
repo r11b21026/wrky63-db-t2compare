@@ -58,28 +58,20 @@
 
   <!-- 頂部響應式控制列 -->
   <header class="absolute top-2.5 sm:top-3 left-2.5 sm:left-3 right-2.5 sm:right-3 z-20 flex flex-col sm:flex-row sm:items-center sm:justify-between pointer-events-none gap-2">
-    <!-- 結構選擇器與本機匯入 -->
+    <!-- 純下拉選單結構選擇器（無上傳按鈕） -->
     <div id="selectors-group" class="flex items-center gap-1.5 sm:gap-2 pointer-events-auto w-full sm:w-auto">
       <div class="bg-white/95 backdrop-blur-md border border-cyan-300 rounded-xl px-2 py-1 sm:px-2.5 sm:py-1.5 flex items-center space-x-1.5 shadow-md flex-1 sm:w-60 min-w-0">
         <span class="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-cyan-100 text-cyan-800 border border-cyan-300 shrink-0">A</span>
         <select id="file-selector-a" class="bg-slate-50 border border-slate-300 text-slate-800 text-[11px] sm:text-xs rounded-lg px-1.5 py-1 w-full truncate focus:outline-none cursor-pointer">
-          <option value="" disabled selected>選擇或匯入 PDB...</option>
+          <option value="" disabled selected>載入結構列表中...</option>
         </select>
-        <label for="upload-pdb-a" title="匯入 Panel A 軌跡 (.pdb / .pdb.gz)" class="p-1 rounded-lg bg-cyan-50 hover:bg-cyan-100 border border-cyan-300 text-cyan-800 cursor-pointer shrink-0 transition">
-          <i data-lucide="folder-open" class="w-3.5 h-3.5"></i>
-        </label>
-        <input id="upload-pdb-a" type="file" accept=".pdb,.gz" class="hidden" />
       </div>
 
       <div id="file-box-b" class="hidden bg-white/95 backdrop-blur-md border border-purple-300 rounded-xl px-2 py-1 sm:px-2.5 sm:py-1.5 flex items-center space-x-1.5 shadow-md flex-1 sm:w-60 min-w-0">
         <span class="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-purple-100 text-purple-800 border border-purple-300 shrink-0">B</span>
         <select id="file-selector-b" class="bg-slate-50 border border-slate-300 text-slate-800 text-[11px] sm:text-xs rounded-lg px-1.5 py-1 w-full truncate focus:outline-none cursor-pointer">
-          <option value="" disabled selected>選擇或匯入對比結構 B...</option>
+          <option value="" disabled selected>選擇對比結構 B...</option>
         </select>
-        <label for="upload-pdb-b" title="匯入 Panel B 軌跡 (.pdb / .pdb.gz)" class="p-1 rounded-lg bg-purple-50 hover:bg-purple-100 border border-purple-300 text-purple-800 cursor-pointer shrink-0 transition">
-          <i data-lucide="folder-open" class="w-3.5 h-3.5"></i>
-        </label>
-        <input id="upload-pdb-b" type="file" accept=".pdb,.gz" class="hidden" />
       </div>
     </div>
 
@@ -97,14 +89,12 @@
         <span id="sync-status" class="font-bold text-emerald-700">ON</span>
       </button>
 
-      <!-- 鹼基平面圓盤與法向量開關 -->
       <button id="btn-toggle-planes" class="bg-orange-50/95 backdrop-blur-md border border-orange-400 hover:bg-orange-100 text-orange-900 px-2 py-1.5 sm:px-2.5 rounded-xl text-[11px] sm:text-xs font-semibold flex items-center space-x-1 transition shadow-md shrink-0" title="顯示 -1 與 0 號鹼基平面圓盤與法向量箭頭">
         <i data-lucide="compass" class="w-3.5 h-3.5 text-orange-600 shrink-0"></i>
         <span>步階平面:</span>
         <span id="planes-status" class="font-bold text-orange-700">ON</span>
       </button>
 
-      <!-- 多幀殘影疊加模式 (Ghost Overlay) -->
       <button id="btn-toggle-ghost" class="bg-white/95 backdrop-blur-md border border-indigo-300 hover:bg-indigo-50 text-indigo-900 px-2 py-1.5 sm:px-2.5 rounded-xl text-[11px] sm:text-xs font-semibold flex items-center space-x-1 transition shadow-md shrink-0" title="疊加多幀 -1 號鹼基平面殘影，直觀比較擺動幅度">
         <i data-lucide="layers" class="w-3.5 h-3.5 text-indigo-600 shrink-0"></i>
         <span>殘影疊加:</span>
@@ -117,7 +107,6 @@
         <span id="interpolate-status" class="font-bold text-emerald-700">ON</span>
       </button>
 
-      <!-- 一鍵特寫 -1/0 Step & K114 介面 -->
       <button id="btn-focus-interface" title="特寫 -1/0 突變步階與 K114 核心介面" class="bg-white/95 backdrop-blur-md border border-emerald-400 hover:bg-emerald-50 text-emerald-800 px-2 py-1.5 sm:px-2.5 rounded-xl text-[11px] sm:text-xs font-semibold flex items-center space-x-1 transition shadow-md shrink-0">
         <i data-lucide="sparkles" class="w-3.5 h-3.5 text-emerald-600 shrink-0"></i>
         <span id="focus-btn-text">特寫 -1/0 介面</span>
@@ -136,9 +125,7 @@
       <span id="badge-title-a" class="truncate text-slate-800">主結構</span>
     </div>
 
-    <!-- 主指標卡片 -->
     <div class="bg-white/95 backdrop-blur-md border border-slate-300 rounded-xl sm:rounded-2xl p-2 sm:p-2.5 shadow-lg flex flex-col space-y-2 w-full">
-
       <!-- 指標 1：主股 -1/0 鹼基步階平面夾角 -->
       <div class="flex flex-col space-y-1">
         <div class="flex items-center justify-between gap-1">
@@ -219,7 +206,6 @@
     <div class="bg-white/95 backdrop-blur-md border border-slate-300 rounded-lg sm:rounded-xl px-2 py-1 sm:px-2.5 sm:py-1.5 shadow-md text-[9px] sm:text-[10px] font-mono flex flex-wrap items-center gap-x-2 gap-y-1">
       <div class="flex items-center space-x-1"><span class="w-2 h-2 rounded-full bg-orange-500"></span><span class="text-slate-700 font-bold">-1 鹼基平面</span></div>
       <div class="flex items-center space-x-1"><span class="w-2 h-2 rounded-full bg-emerald-500"></span><span class="text-slate-700 font-bold">0 DG 平面</span></div>
-      <div class="flex items-center space-x-1"><span class="w-2 h-2 rounded-full bg-indigo-500"></span><span class="text-slate-700 font-bold">BII 骨架高亮</span></div>
     </div>
   </div>
 
@@ -286,7 +272,6 @@
       'THR':'T','TRP':'W','TYR':'Y','VAL':'V'
     };
 
-    // 論文定量基準查表 (12-bp, n = 3, 50-100 ns)
     const PAPER_BENCHMARKS = {
       'CA': { angle: '7.65° ± 0.24°', occ: '86.6%' },
       'WT': { angle: '9.35° ± 0.74°', occ: '88.9%' },
@@ -299,11 +284,9 @@
     const STANDARD_TARGET_DG = 82;
     const STANDARD_TARGET_B81 = 81;
 
-    // 750 幀 = 250 幀 × 3 重複 (50-100 ns 區間，每幀 0.2 ns)
     const WINDOW_START_NS = 50.0;
     const WINDOW_SPAN_NS = 50.0;
     const FRAMES_PER_REPLICA = 250;
-
     const SIX_RING_ATOMS = ['N1', 'C2', 'N3', 'C4', 'C5', 'C6'];
 
     const appState = {
@@ -326,7 +309,6 @@
       showPlanes: true,
       showGhost: false,
 
-      // Panel A 結構與指標快取
       deltaOffsetA: 0,
       actualKResnoInPdbA: null,
       actualDGResnoInPdbA: null,
@@ -342,7 +324,6 @@
       ghostShapeCompA: null,
       labelShapeCompA: null,
 
-      // Panel B 結構與指標快取
       deltaOffsetB: 0,
       actualKResnoInPdbB: null,
       actualDGResnoInPdbB: null,
@@ -362,9 +343,6 @@
       dnaRungStubsB: [], ladderShapeCompB: null,
       transformMatrixB: new NGL.Matrix4(),
       ssSchemeIds: null,
-
-      zincRepA: null, zincRepB: null,
-      licoriceRepA: null, licoriceRepB: null,
       distRepA: null, distRepB: null
     };
 
@@ -381,8 +359,6 @@
 
       fileSelectorA: document.getElementById('file-selector-a'),
       fileSelectorB: document.getElementById('file-selector-b'),
-      uploadPdbA: document.getElementById('upload-pdb-a'),
-      uploadPdbB: document.getElementById('upload-pdb-b'),
       fileBoxB: document.getElementById('file-box-b'),
 
       btnToggleSplit: document.getElementById('btn-toggle-split'),
@@ -440,10 +416,13 @@
       dom.loadingOverlay.classList.add('opacity-0', 'pointer-events-none');
     }
 
+    // 精準匹配檔名開頭的變體前綴 (CA / WT / GA / AA)，避免誤判 WT_DA 中的 CA
     function detectSequenceTag(filename) {
       const upper = (filename || '').toUpperCase();
-      for (const tag of ['CA', 'WT', 'GA', 'AA']) {
-        if (upper.includes(tag)) return tag;
+      const match = upper.match(/^(CA|WT|GA|AA)[_\-\.]/);
+      if (match) return match[1];
+      for (const tag of ['WT', 'CA', 'GA', 'AA']) {
+        if (new RegExp(`(^|[^A-Z])${tag}([^A-Z]|$)`).test(upper)) return tag;
       }
       return null;
     }
@@ -480,17 +459,12 @@
       try { if (comp.structure.autoSecondaryStructure) comp.structure.autoSecondaryStructure(); } catch (e) {}
     }
 
-    // 向量與幾何運算工具
     function vecSub(a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
     function vecAdd(a, b) { return [a[0] + b[0], a[1] + b[1], a[2] + b[2]]; }
     function vecScale(a, s) { return [a[0] * s, a[1] * s, a[2] * s]; }
     function vecDot(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
     function vecCross(a, b) {
-      return [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0]
-      ];
+      return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
     }
     function vecNorm(a) {
       const len = Math.hypot(a[0], a[1], a[2]);
@@ -507,7 +481,6 @@
       return (Math.acos(cosTheta) * 180) / Math.PI;
     }
 
-    // 計算四原子二面角 (-180 ~ 180 度)
     function calculateDihedral(p0, p1, p2, p3) {
       const b0 = vecSub(p0, p1);
       const b1 = vecNorm(vecSub(p2, p1));
@@ -519,7 +492,6 @@
       return (Math.atan2(y, x) * 180) / Math.PI;
     }
 
-    // 六元環最佳擬合平面與法向量 (Newell's Method 針對環順序 N1-C2-N3-C4-C5-C6 穩定且方向一致)
     function fitRingPlane(ringPts) {
       if (!ringPts || ringPts.length < 3) return null;
       let cx = 0, cy = 0, cz = 0;
@@ -604,7 +576,6 @@
       const res81 = found81 ? found81.resno : STANDARD_TARGET_B81;
       const name81 = found81 ? `${found81.resname.replace(/[35]$/, '')}${found81.resno}` : `B${res81}`;
 
-      // 透過 N1/N3 跨股配對距離自動尋找互補股對應的 -1' 與 0' 殘基（用於計算 BI/BII）
       let compStepResnos = null;
       if (found82 && found81 && found82.ringIndices['N1'] !== undefined) {
         const a0 = structure.getAtomProxy(found82.ringIndices['N1']);
@@ -619,7 +590,6 @@
           }
         });
         if (bestPartner0) {
-          // 互補股方向相反，0' 的下一個核苷酸 (resno + 1) 即為與 -1 配對之互補鹼基
           const partnerMinus1 = nucleicResList.find(d => d.resno === bestPartner0.resno + 1);
           if (partnerMinus1) {
             compStepResnos = { res0Prime: bestPartner0, resM1Prime: partnerMinus1 };
@@ -639,19 +609,17 @@
       };
     }
 
-    // 預計算全軌跡殘影與 BI/BII 統計
     function precomputeTrajectoryAnalytics(comp, trajectory, info) {
-      if (!comp || !trajectory || !trajectory.frames || trajectory.frames.length === 0) return;
+      if (!comp || !trajectory || !trajectory.frames || trajectory.frames.length === 0) return null;
       const frames = trajectory.frames;
       const r81 = info.resObj81;
       const r82 = info.resObj82;
-      if (!r81 || !r82) return;
+      if (!r81 || !r82) return null;
 
       const ringIdx81 = SIX_RING_ATOMS.map(an => r81.ringIndices[an]).filter(x => x !== undefined);
       const ringIdx82 = SIX_RING_ATOMS.map(an => r82.ringIndices[an]).filter(x => x !== undefined);
-      if (ringIdx81.length < 6 || ringIdx82.length < 6) return;
+      if (ringIdx81.length < 6 || ringIdx82.length < 6) return null;
 
-      // 抽樣 15 幀作為殘影快取
       const ghostCount = Math.min(15, frames.length);
       const ghostStep = Math.max(1, Math.floor(frames.length / ghostCount));
       const ghostList = [];
@@ -664,13 +632,11 @@
         const p81 = fitRingPlane(pts81);
         const p82 = fitRingPlane(pts82);
         if (p81 && p82) {
-          // 確保法向量與 0 號鹼基同向
           if (vecDot(p81.normal, p82.normal) < 0) p81.normal = vecScale(p81.normal, -1);
           ghostList.push({ center: p81.center, normal: p81.normal, ringPts: pts81 });
         }
       }
 
-      // 全軌跡 BI / BII 統計（互補股 0' -> -1' 磷酸步階）
       let biiStats = null;
       if (info.compStepResnos) {
         const { res0Prime, resM1Prime } = info.compStepResnos;
@@ -714,7 +680,6 @@
       return { ghostList, biiStats };
     }
 
-    // 繪製當前幀 -1 與 0 號鹼基平面圓盤與法向量箭頭
     function renderBaseStepPlanes(stage, comp, isPanelA, transformMatrix) {
       if (isPanelA && appState.planeShapeCompA) {
         stage.removeComponent(appState.planeShapeCompA);
@@ -753,7 +718,6 @@
       const plane82 = fitRingPlane(arr82);
       if (!plane81 || !plane82) return;
 
-      // 統一兩個法向量指向同一側（確保箭頭同方向）
       if (vecDot(plane81.normal, plane82.normal) < 0) {
         plane81.normal = vecScale(plane81.normal, -1);
       }
@@ -773,14 +737,12 @@
       const discRadius = 2.25;
       const arrowLen = 3.1;
 
-      // -1 突變鹼基平面圓盤 + 法向量箭頭 (暖橘色)
       const c81Top = vecAdd(plane81.center, vecScale(plane81.normal, 0.04));
       const c81Bot = vecSub(plane81.center, vecScale(plane81.normal, 0.04));
       const tip81 = vecAdd(plane81.center, vecScale(plane81.normal, arrowLen));
       shape.addCylinder(c81Bot, c81Top, [0.96, 0.45, 0.09], discRadius);
       shape.addArrow(plane81.center, tip81, [0.92, 0.35, 0.05], 0.16);
 
-      // 0 號 DG 鹼基平面圓盤 + 法向量箭頭 (翠綠色)
       const c82Top = vecAdd(plane82.center, vecScale(plane82.normal, 0.04));
       const c82Bot = vecSub(plane82.center, vecScale(plane82.normal, 0.04));
       const tip82 = vecAdd(plane82.center, vecScale(plane82.normal, arrowLen));
@@ -795,7 +757,6 @@
       else appState.planeShapeCompB = shapeComp;
     }
 
-    // 繪製多幀殘影疊加 (Ensemble Ghost Overlay)
     function renderGhostOverlay(stage, isPanelA, transformMatrix) {
       if (isPanelA && appState.ghostShapeCompA) {
         stage.removeComponent(appState.ghostShapeCompA);
@@ -811,15 +772,13 @@
       if (!cache || cache.length === 0) return;
 
       const shape = new NGL.Shape(isPanelA ? "ghost_overlay_a" : "ghost_overlay_b");
-      const ghostColor = [0.39, 0.40, 0.95]; // 靛藍色半透明殘影
+      const ghostColor = [0.39, 0.40, 0.95];
 
       cache.forEach(item => {
-        // 繪製六元環骨架細線
         const pts = item.ringPts;
         for (let i = 0; i < pts.length; i++) {
           shape.addCylinder(pts[i], pts[(i + 1) % pts.length], ghostColor, 0.06);
         }
-        // 繪製微縮法向量指示線
         const tip = vecAdd(item.center, vecScale(item.normal, 2.5));
         shape.addCylinder(item.center, tip, ghostColor, 0.05);
       });
@@ -835,7 +794,6 @@
     function updateDynamicInteractionsAndHUD(structureA, structureB) {
       const DIST_CUTOFF = 3.5;
 
-      // 更新 Panel A
       if (structureA && appState.actualKResnoInPdbA) {
         appState.dynamicPairsA = [];
         let nzAtom = null, ceAtom = null, hzAtoms = [], targetO6 = null;
@@ -895,7 +853,6 @@
           }
         }
 
-        // 計算當下幀互補股 BI/BII
         if (appState.biiStatsA) {
           const { c4p, c3p, o3p, pNext, o5pNext } = appState.biiStatsA.indices;
           const getP = (idx) => { const a = structureA.getAtomProxy(idx); return [a.x, a.y, a.z]; };
@@ -913,7 +870,6 @@
         }
       }
 
-      // 更新 Panel B
       const targetStructB = structureB || (appState.compB ? appState.compB.structure : null);
       if (targetStructB && appState.actualKResnoInPdbB) {
         appState.dynamicPairsB = [];
@@ -952,6 +908,9 @@
     function updateDistanceRepresentations() {
       if (appState.compA && appState.distRepA) { appState.compA.removeRepresentation(appState.distRepA); appState.distRepA = null; }
       if (appState.compB && appState.distRepB) { appState.compB.removeRepresentation(appState.distRepB); appState.distRepB = null; }
+
+      // 僅在特寫介面模式顯示氫鍵距離虛線與文字，避免總覽雜亂
+      if (appState.focusTarget !== 'interface') return;
 
       if (appState.compA && appState.dynamicPairsA.length > 0) {
         appState.distRepA = appState.compA.addRepresentation('distance', {
@@ -1041,41 +1000,33 @@
       const isFocus = appState.focusTarget === 'interface';
       const bgOpacity = isFocus ? 0.18 : 0.95;
 
+      // 蛋白與 DNA 基礎 Cartoon
       comp.addRepresentation('cartoon', {
-        sele: 'protein and not hydrogen and not (_ZN or :ZN or [ZN] or zinc)',
+        sele: 'protein and (_C or _N or _O or _S) and not (_ZN or :ZN or [ZN] or zinc)',
         colorScheme: appState.ssSchemeIds.pymol_ss,
         aspectRatio: 5, subdiv: 12, opacity: bgOpacity
       });
 
       comp.addRepresentation('cartoon', {
-        sele: 'nucleic and not protein and not hydrogen',
+        sele: 'nucleic and not protein and (_C or _N or _O or _P)',
         color: '#7dd3fc', radiusType: 'size', radiusSize: 0.55, opacity: bgOpacity
       });
 
-      // 高亮顯示 -1 突變位、0 號 DG 與 K114 側鏈
-      const kRes = isPanelA ? appState.actualKResnoInPdbA : appState.actualKResnoInPdbB;
-      const b81Res = isPanelA ? appState.actualB81ResnoInPdbA : appState.actualB81ResnoInPdbB;
-      const dgRes = isPanelA ? appState.actualDGResnoInPdbA : appState.actualDGResnoInPdbB;
-      if (kRes && b81Res && dgRes) {
-        const keySele = `(${kRes} and protein) or ((${b81Res} or ${dgRes}) and not protein)`;
-        comp.addRepresentation('licorice', {
-          sele: `(${keySele}) and not hydrogen`,
-          colorScheme: 'element',
-          radius: isFocus ? 0.25 : 0.18,
-          opacity: 1.0
-        });
-      }
-
-      // 高亮互補股 -1'/0' 磷酸骨架（方便觀察 BI/BII 翻轉）
-      const compStep = isPanelA ? appState.compStepResnosA : appState.compStepResnosB;
-      if (compStep) {
-        const compSele = `(${compStep.res0Prime.resno} or ${compStep.resM1Prime.resno}) and not protein and (name P or name O1P or name O2P or name O3' or name O5' or name C3' or name C4')`;
-        comp.addRepresentation('ball+stick', {
-          sele: compSele,
-          color: '#6366f1',
-          radius: isFocus ? 0.22 : 0.15,
-          opacity: isFocus ? 1.0 : 0.75
-        });
+      // 只有特寫模式才顯示乾淨的 Licorice（嚴格限定重原子 _C _N _O _P _S，徹底消除任何氫原子圓球）
+      if (isFocus) {
+        const kRes = isPanelA ? appState.actualKResnoInPdbA : appState.actualKResnoInPdbB;
+        const b81Res = isPanelA ? appState.actualB81ResnoInPdbA : appState.actualB81ResnoInPdbB;
+        const dgRes = isPanelA ? appState.actualDGResnoInPdbA : appState.actualDGResnoInPdbB;
+        if (kRes && b81Res && dgRes) {
+          const keySele = `(${kRes} and protein) or ((${b81Res} or ${dgRes}) and not protein)`;
+          comp.addRepresentation('licorice', {
+            sele: `(${keySele}) and (_C or _N or _O or _P or _S)`,
+            colorScheme: 'element',
+            radius: 0.24,
+            opacity: 1.0,
+            disableImpostor: true
+          });
+        }
       }
 
       comp.addRepresentation('spacefill', {
@@ -1171,26 +1122,34 @@
       return [R[0][0], R[1][0], R[2][0], 0, R[0][1], R[1][1], R[2][1], 0, R[0][2], R[1][2], R[2][2], 0, T[0], T[1], T[2], 1];
     }
 
+    function syncCameraBToA() {
+      if (appState.stageA && appState.stageB && appState.syncCamera) {
+        appState.isSyncingCam = true;
+        const orient = appState.stageA.viewerControls.getOrientation();
+        appState.stageB.viewerControls.orient(orient);
+        appState.stageB.viewer.requestRender();
+        appState.isSyncingCam = false;
+      }
+    }
+
     function alignStructureBToA() {
       if (!appState.compA || !appState.compB) return;
       const sA = appState.compA.structure, sB = appState.compB.structure;
       const mapA = new Map(), mapB = new Map();
 
-      // 優先以核心 0 號 DG 六元環與 K114 重原子對齊，確保比較基準一致
+      // 使用全 DNA 雙股 C1' 糖環骨架對齊（點數充足且結構剛性一致，絕不會發生旋轉翻面）
       sA.eachResidue(r => {
-        if (!r.isProtein() && r.resno === appState.actualDGResnoInPdbA) {
-          r.eachAtom(a => { if (SIX_RING_ATOMS.includes(a.atomname.trim())) mapA.set(`DG_${a.atomname.trim()}`, [a.x, a.y, a.z]); });
-        }
-        if (r.isProtein() && r.resno === appState.actualKResnoInPdbA) {
-          r.eachAtom(a => { if (!a.atomname.trim().startsWith('H')) mapA.set(`K_${a.atomname.trim()}`, [a.x, a.y, a.z]); });
+        if (!r.isProtein()) {
+          r.eachAtom(a => {
+            if (a.atomname.trim() === "C1'") mapA.set(`DNA_${r.resno}`, [a.x, a.y, a.z]);
+          });
         }
       });
       sB.eachResidue(r => {
-        if (!r.isProtein() && r.resno === appState.actualDGResnoInPdbB) {
-          r.eachAtom(a => { if (SIX_RING_ATOMS.includes(a.atomname.trim())) mapB.set(`DG_${a.atomname.trim()}`, [a.x, a.y, a.z]); });
-        }
-        if (r.isProtein() && r.resno === appState.actualKResnoInPdbB) {
-          r.eachAtom(a => { if (!a.atomname.trim().startsWith('H')) mapB.set(`K_${a.atomname.trim()}`, [a.x, a.y, a.z]); });
+        if (!r.isProtein()) {
+          r.eachAtom(a => {
+            if (a.atomname.trim() === "C1'") mapB.set(`DNA_${r.resno}`, [a.x, a.y, a.z]);
+          });
         }
       });
 
@@ -1208,12 +1167,9 @@
           if (appState.planeShapeCompB) appState.planeShapeCompB.setTransform(m4);
           if (appState.ghostShapeCompB) appState.ghostShapeCompB.setTransform(m4);
           if (appState.labelShapeCompB) appState.labelShapeCompB.setTransform(m4);
-          appState.stageB.viewer.requestRender();
         }
       }
-      if (appState.stageA && appState.stageB) {
-        appState.stageB.viewerControls.orient(appState.stageA.viewerControls.getOrientation());
-      }
+      syncCameraBToA();
     }
 
     function setFrame(targetFrame) {
@@ -1311,17 +1267,14 @@
       applyRepresentations(true);
       if (appState.compB) applyRepresentations(false);
 
+      // 統一由 Stage A 執行 autoView 並在過程中即時鏡像鏡頭到 Stage B，確保兩邊角度完全一致
       if (appState.focusTarget === 'overview') {
         appState.stageA.autoView(500);
-        if (appState.compB) appState.stageB.autoView(500);
       } else {
         const seleA = getFocusSelectionString(true);
-        if (seleA) appState.compA.autoView(seleA, 600);
-        if (appState.compB) {
-          const seleB = getFocusSelectionString(false);
-          if (seleB) appState.compB.autoView(seleB, 600);
-        }
+        if (seleA) appState.compA.autoView(seleA, 500);
       }
+      setTimeout(syncCameraBToA, 520);
     }
 
     function normalizeAmberResidues(structure) {
@@ -1346,10 +1299,7 @@
         appState.ghostShapeCompA = null;
         appState.labelShapeCompA = null;
 
-        const loadParams = { defaultRepresentation: false, asTrajectory: true };
-        if (source instanceof File) loadParams.ext = source.name.endsWith('.gz') ? 'pdb.gz' : 'pdb';
-
-        const comp = await appState.stageA.loadFile(source, loadParams);
+        const comp = await appState.stageA.loadFile(source, { defaultRepresentation: false, asTrajectory: true });
         appState.compA = comp;
         const cleanTitle = labelName.replace(/\.pdb(\.gz)?$/i, '');
         dom.badgeTitleA.textContent = cleanTitle;
@@ -1389,6 +1339,7 @@
           }
           applyRepresentations(true);
           updateDynamicInteractionsAndHUD(comp.structure, appState.compB ? appState.compB.structure : null);
+          if (appState.compB) alignStructureBToA();
 
           if (count > 1) {
             appState.totalFramesA = count;
@@ -1418,6 +1369,7 @@
 
         if (appState.focusTarget === 'overview') comp.autoView(500);
         else { const seleA = getFocusSelectionString(true); if (seleA) comp.autoView(seleA, 500); }
+        setTimeout(syncCameraBToA, 520);
 
       } catch (err) {
         console.error('結構 A 載入失敗:', err);
@@ -1430,7 +1382,7 @@
     async function loadPdbFileB(source, displayName = null) {
       if (!source) return;
       const labelName = displayName || (typeof source === 'string' ? source : source.name);
-      showLoading(`載入並分析 Panel B: ${labelName}`);
+      showLoading(`載入並對齊 Panel B: ${labelName}`);
 
       try {
         appState.stageB.removeAllComponents();
@@ -1439,10 +1391,7 @@
         appState.ghostShapeCompB = null;
         appState.labelShapeCompB = null;
 
-        const loadParams = { defaultRepresentation: false, asTrajectory: true };
-        if (source instanceof File) loadParams.ext = source.name.endsWith('.gz') ? 'pdb.gz' : 'pdb';
-
-        const comp = await appState.stageB.loadFile(source, loadParams);
+        const comp = await appState.stageB.loadFile(source, { defaultRepresentation: false, asTrajectory: true });
         appState.compB = comp;
         dom.badgeTitleB.textContent = labelName.replace(/\.pdb(\.gz)?$/i, '');
 
@@ -1470,6 +1419,7 @@
           }
           applyRepresentations(false);
           updateDynamicInteractionsAndHUD(appState.compA ? appState.compA.structure : null, comp.structure);
+          // 不呼叫 comp.autoView，直接對齊 Panel A 並套用 Stage A 的完全相同鏡頭視角
           alignStructureBToA();
           configureAndSyncPlayers();
           if (appState.isPlaying && count > 1) trajCompB.trajectory.player.play();
@@ -1504,8 +1454,11 @@
       appState.stageA.handleResize();
       appState.stageB.handleResize();
 
-      if (dom.fileSelectorB.value && !appState.compB) loadPdbFileB(dom.fileSelectorB.value);
-      else alignStructureBToA();
+      if (dom.fileSelectorB.value && !appState.compB) {
+        loadPdbFileB(dom.fileSelectorB.value);
+      } else {
+        alignStructureBToA();
+      }
     }
 
     function disableSplitMode() {
@@ -1519,7 +1472,6 @@
       dom.viewportA.classList.remove('w-1/2'); dom.viewportA.classList.add('w-full');
 
       appState.stageA.handleResize();
-      if (appState.compA) appState.compA.autoView(0);
     }
 
     function initCameraSync() {
@@ -1560,7 +1512,7 @@
       }
 
       dom.fileSelectorA.innerHTML = '';
-      dom.fileSelectorB.innerHTML = '<option value="" disabled selected>選擇或匯入對比檔案 B...</option>';
+      dom.fileSelectorB.innerHTML = '<option value="" disabled selected>選擇對比檔案 B...</option>';
 
       if (found.length > 0) {
         found.forEach(name => {
@@ -1571,7 +1523,7 @@
         if (specifiedFileB) { dom.fileSelectorB.value = specifiedFileB; enableSplitMode(); }
         else if (found.length > 1) { dom.fileSelectorB.value = found[1]; }
       } else {
-        dom.fileSelectorA.innerHTML = '<option value="" disabled selected>點擊右側資料夾匯入 PDB...</option>';
+        dom.fileSelectorA.innerHTML = '<option value="" disabled selected>未偵測到同目錄 PDB 檔案</option>';
         if (specifiedFile) {
           const opt = document.createElement('option'); opt.value = specifiedFile; opt.textContent = specifiedFile; opt.selected = true;
           dom.fileSelectorA.appendChild(opt);
@@ -1585,21 +1537,6 @@
     function initEvents() {
       dom.fileSelectorA.addEventListener('change', e => loadPdbFileA(e.target.value));
       dom.fileSelectorB.addEventListener('change', e => loadPdbFileB(e.target.value));
-
-      dom.uploadPdbA.addEventListener('change', e => {
-        const file = e.target.files[0]; if (!file) return;
-        const opt = document.createElement('option'); opt.value = file.name; opt.textContent = `[本機] ${file.name}`; opt.selected = true;
-        dom.fileSelectorA.appendChild(opt);
-        loadPdbFileA(file, file.name);
-      });
-
-      dom.uploadPdbB.addEventListener('change', e => {
-        const file = e.target.files[0]; if (!file) return;
-        const opt = document.createElement('option'); opt.value = file.name; opt.textContent = `[本機] ${file.name}`; opt.selected = true;
-        dom.fileSelectorB.appendChild(opt);
-        if (!appState.isSplitMode) enableSplitMode();
-        loadPdbFileB(file, file.name);
-      });
 
       dom.btnPlay.addEventListener('click', togglePlay);
       dom.btnPrevFrame.addEventListener('click', () => { pausePlayback(); stepFrame(-1); });
@@ -1657,10 +1594,11 @@
       });
 
       dom.btnResetView.addEventListener('click', () => {
-        if (appState.focusTarget !== 'overview') toggleInterfaceFocus();
-        else {
+        if (appState.focusTarget !== 'overview') {
+          toggleInterfaceFocus();
+        } else {
           if (appState.compA) appState.compA.autoView(500);
-          if (appState.compB) appState.compB.autoView(500);
+          setTimeout(syncCameraBToA, 520);
         }
       });
 
