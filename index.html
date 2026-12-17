@@ -8,7 +8,6 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/lucide@latest"></script>
   <script src="https://cdn.jsdelivr.net/npm/ngl@2.0.0-dev.37/dist/ngl.js"></script>
-
   <style>
     html, body {
       margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
@@ -24,20 +23,14 @@
 </head>
 <body class="w-screen h-screen relative bg-white flex flex-col">
 
-  <!-- 3D 渲染視窗容器 -->
   <div id="viewport-container" class="w-full h-full relative flex flex-row overflow-hidden bg-white">
-    <!-- 左側視窗 (Panel A) -->
     <div id="viewport-a" class="w-full h-full relative cursor-grab active:cursor-grabbing"></div>
-
-    <!-- 右側視窗 (Panel B - 左右對比時展開) -->
     <div id="viewport-b" class="hidden w-1/2 h-full relative cursor-grab active:cursor-grabbing border-l border-slate-300">
       <div class="absolute top-24 sm:top-16 left-2 right-2 sm:left-3 sm:right-3 z-10 pointer-events-none flex flex-col sm:flex-row sm:items-start sm:justify-between gap-1.5">
         <div class="inline-flex items-center space-x-1.5 bg-white/95 backdrop-blur-md px-2.5 py-1 rounded-lg border border-purple-300 text-[10px] sm:text-[11px] font-mono font-bold text-purple-800 shadow-md self-start max-w-full truncate">
           <span class="px-1.5 py-0.5 rounded bg-purple-100 text-purple-800 border border-purple-300 shrink-0">Panel B</span>
           <span id="badge-title-b" class="truncate text-slate-800">對比結構</span>
         </div>
-
-        <!-- Panel B 精簡即時指標卡片 -->
         <div id="hud-b-badge" class="bg-white/95 backdrop-blur-md px-2.5 py-1.5 rounded-xl border border-slate-300 text-[10px] sm:text-[11px] font-mono font-bold shadow-md self-start sm:self-auto shrink-0 flex flex-col gap-1">
           <div class="flex items-center justify-between gap-3">
             <span class="text-orange-700">-1/0 步階夾角:</span>
@@ -56,7 +49,6 @@
     </div>
   </div>
 
-  <!-- 頂部響應式控制列 -->
   <header class="absolute top-2.5 sm:top-3 left-2.5 sm:left-3 right-2.5 sm:right-3 z-20 flex flex-col sm:flex-row sm:items-center sm:justify-between pointer-events-none gap-2">
     <div id="selectors-group" class="flex items-center gap-1.5 sm:gap-2 pointer-events-auto w-full sm:w-auto">
       <div class="bg-white/95 backdrop-blur-md border border-cyan-300 rounded-xl px-2 py-1 sm:px-2.5 sm:py-1.5 flex items-center space-x-1.5 shadow-md flex-1 sm:w-60 min-w-0">
@@ -65,7 +57,6 @@
           <option value="" disabled selected>載入結構列表中...</option>
         </select>
       </div>
-
       <div id="file-box-b" class="hidden bg-white/95 backdrop-blur-md border border-purple-300 rounded-xl px-2 py-1 sm:px-2.5 sm:py-1.5 flex items-center space-x-1.5 shadow-md flex-1 sm:w-60 min-w-0">
         <span class="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-purple-100 text-purple-800 border border-purple-300 shrink-0">B</span>
         <select id="file-selector-b" class="bg-slate-50 border border-slate-300 text-slate-800 text-[11px] sm:text-xs rounded-lg px-1.5 py-1 w-full truncate focus:outline-none cursor-pointer">
@@ -74,50 +65,42 @@
       </div>
     </div>
 
-    <!-- 功能按鈕列 -->
     <div class="flex items-center space-x-1.5 sm:space-x-2 pointer-events-auto overflow-x-auto no-scrollbar pb-0.5 sm:pb-0 shrink-0">
       <button id="btn-toggle-split" class="bg-white/95 backdrop-blur-md border border-purple-300 hover:bg-purple-50 text-purple-800 px-2 py-1.5 sm:px-2.5 rounded-xl text-[11px] sm:text-xs font-semibold flex items-center space-x-1 transition shadow-md shrink-0">
         <i data-lucide="columns-2" class="w-3.5 h-3.5 text-purple-600 shrink-0"></i>
         <span>並排對比:</span>
         <span id="split-status" class="font-bold text-slate-500">OFF</span>
       </button>
-
       <button id="btn-toggle-sync" class="hidden bg-white/95 backdrop-blur-md border border-blue-300 hover:bg-blue-50 text-blue-800 px-2 py-1.5 rounded-xl text-[11px] sm:text-xs font-medium flex items-center space-x-1 transition shadow-md shrink-0">
         <i data-lucide="link" class="w-3.5 h-3.5 text-blue-600 shrink-0"></i>
         <span>同步:</span>
         <span id="sync-status" class="font-bold text-emerald-700">ON</span>
       </button>
-
       <button id="btn-toggle-planes" class="bg-orange-50/95 backdrop-blur-md border border-orange-400 hover:bg-orange-100 text-orange-900 px-2 py-1.5 sm:px-2.5 rounded-xl text-[11px] sm:text-xs font-semibold flex items-center space-x-1 transition shadow-md shrink-0">
         <i data-lucide="compass" class="w-3.5 h-3.5 text-orange-600 shrink-0"></i>
         <span>步階平面:</span>
         <span id="planes-status" class="font-bold text-orange-700">ON</span>
       </button>
-
       <button id="btn-toggle-ghost" class="bg-white/95 backdrop-blur-md border border-indigo-300 hover:bg-indigo-50 text-indigo-900 px-2 py-1.5 sm:px-2.5 rounded-xl text-[11px] sm:text-xs font-semibold flex items-center space-x-1 transition shadow-md shrink-0">
         <i data-lucide="layers" class="w-3.5 h-3.5 text-indigo-600 shrink-0"></i>
         <span>殘影疊加:</span>
         <span id="ghost-status" class="font-bold text-slate-500">OFF</span>
       </button>
-
       <button id="btn-toggle-interpolate" class="bg-white/95 backdrop-blur-md border border-cyan-300 hover:bg-cyan-50 text-cyan-800 px-2 py-1.5 sm:px-2.5 rounded-xl text-[11px] sm:text-xs font-medium flex items-center space-x-1 transition shadow-md shrink-0">
         <i data-lucide="activity" class="w-3.5 h-3.5 text-cyan-600 shrink-0"></i>
         <span>平滑:</span>
         <span id="interpolate-status" class="font-bold text-emerald-700">ON</span>
       </button>
-
       <button id="btn-focus-interface" class="bg-white/95 backdrop-blur-md border border-emerald-400 hover:bg-emerald-50 text-emerald-800 px-2 py-1.5 sm:px-2.5 rounded-xl text-[11px] sm:text-xs font-semibold flex items-center space-x-1 transition shadow-md shrink-0">
         <i data-lucide="sparkles" class="w-3.5 h-3.5 text-emerald-600 shrink-0"></i>
         <span id="focus-btn-text">特寫 -1/0 介面</span>
       </button>
-
       <button id="btn-reset-view" title="重設視角 (R)" class="bg-white/95 backdrop-blur-md border border-slate-300 hover:bg-slate-100 text-slate-700 hover:text-slate-950 p-1.5 sm:p-2 rounded-xl text-xs transition shadow-md shrink-0">
         <i data-lucide="maximize" class="w-3.5 h-3.5"></i>
       </button>
     </div>
   </header>
 
-  <!-- 左上方定量與即時狀態面板 (Panel A) -->
   <div id="left-hud-stack" class="absolute top-24 sm:top-16 left-2.5 sm:left-3 z-20 pointer-events-none flex flex-col items-start gap-1.5 sm:gap-2 max-w-[58vw] sm:max-w-[275px] max-h-[calc(100vh-11rem)] overflow-y-auto no-scrollbar">
     <div class="inline-flex items-center space-x-1.5 bg-white/95 backdrop-blur-md px-2.5 py-1 rounded-lg border border-cyan-300 text-[10px] sm:text-[11px] font-mono font-bold text-cyan-800 shadow-md max-w-full">
       <span class="px-1.5 py-0.5 rounded bg-cyan-100 text-cyan-800 border border-cyan-300 shrink-0">Panel A</span>
@@ -125,23 +108,18 @@
     </div>
 
     <div class="bg-white/95 backdrop-blur-md border border-slate-300 rounded-xl sm:rounded-2xl p-2 sm:p-2.5 shadow-lg flex flex-col space-y-2 w-full">
-      <!-- 指標 1：主股 -1/0 鹼基步階平面夾角 -->
       <div class="flex flex-col space-y-1">
         <div class="flex items-center justify-between gap-1">
           <span class="text-[10px] sm:text-[11px] font-bold text-orange-800 flex items-center gap-1">
             <span class="w-2 h-2 rounded-full bg-orange-500 shrink-0"></span>
             <span>主股 -1/0 步階夾角</span>
           </span>
-          <span id="hud-angle-ref" class="text-[8px] sm:text-[9px] font-mono px-1.5 py-0.5 rounded font-bold bg-orange-50 border border-orange-300 text-orange-800">
-            50-100ns 統計
-          </span>
+          <span id="hud-angle-ref" class="text-[8px] sm:text-[9px] font-mono px-1.5 py-0.5 rounded font-bold bg-orange-50 border border-orange-300 text-orange-800">50-100ns 統計</span>
         </div>
-
         <div class="flex items-baseline justify-between">
           <span class="text-[10px] text-slate-500">當下幀平面夾角:</span>
           <span id="hud-angle-val" class="text-xs sm:text-sm font-mono font-bold text-orange-700">-- °</span>
         </div>
-
         <div class="w-full bg-slate-200 h-1.5 rounded-full overflow-hidden flex relative">
           <div id="hud-angle-bar" class="h-full bg-orange-500 transition-all duration-150" style="width: 30%;"></div>
         </div>
@@ -153,32 +131,26 @@
 
       <div class="border-t border-slate-200"></div>
 
-      <!-- 指標 2：K114(NZ) – DG(O6) 核心氫鍵錨定 -->
       <div class="flex flex-col space-y-1">
         <div class="flex items-center justify-between gap-1">
           <span class="text-[10px] sm:text-[11px] font-bold text-slate-800 flex items-center gap-1">
             <span id="status-indicator-dot" class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0"></span>
             <span>K114(NZ)–DG(O6) 錨定</span>
           </span>
-          <span id="hud-state-badge" class="text-[8px] sm:text-[9px] font-mono px-1.5 py-0.5 rounded font-bold bg-emerald-50 border border-emerald-300 text-emerald-800">
-            氫鍵鎖定
-          </span>
+          <span id="hud-state-badge" class="text-[8px] sm:text-[9px] font-mono px-1.5 py-0.5 rounded font-bold bg-emerald-50 border border-emerald-300 text-emerald-800">氫鍵鎖定</span>
         </div>
-
         <div class="flex items-baseline justify-between">
           <span class="text-[10px] text-slate-500">當前鍵長 (保守 79–94%):</span>
           <span id="hud-distance-val" class="text-xs sm:text-sm font-mono font-bold text-emerald-700">-- Å</span>
         </div>
-
         <div class="w-full bg-slate-200 h-1.5 rounded-full overflow-hidden flex relative">
           <div id="hud-dist-bar" class="h-full bg-emerald-500 transition-all duration-150" style="width: 28%;"></div>
-          <div class="absolute top-0 bottom-0 left-[50%] w-0.5 bg-rose-500 z-10" title="3.5 Å 截斷門檻"></div>
+          <div class="absolute top-0 bottom-0 left-[50%] w-0.5 bg-rose-500 z-10"></div>
         </div>
       </div>
 
       <div class="border-t border-slate-200"></div>
 
-      <!-- 指標 3：互補股骨架 BI / BII 翻轉動態 -->
       <div class="flex flex-col space-y-1 bg-slate-50 border border-slate-200 rounded-lg p-1.5 font-mono">
         <div class="flex items-center justify-between text-[9px] sm:text-[10px]">
           <span class="text-indigo-800 font-bold">互補股 -1'/0' 骨架構象</span>
@@ -207,7 +179,6 @@
     </div>
   </div>
 
-  <!-- 載入遮罩 -->
   <div id="loading-overlay" class="absolute inset-0 z-50 bg-white/80 backdrop-blur-sm flex flex-col items-center justify-center transition-opacity duration-200 pointer-events-none">
     <div class="bg-white border border-cyan-300 rounded-2xl p-5 flex flex-col items-center space-y-2.5 shadow-xl">
       <div class="w-8 h-8 border-4 border-cyan-200 border-t-cyan-600 rounded-full animate-spin"></div>
@@ -215,11 +186,8 @@
     </div>
   </div>
 
-  <!-- 底部播放控制器 -->
   <footer id="bottom-timeline" class="hidden absolute custom-bottom-timeline left-2.5 right-2.5 sm:left-12 sm:right-12 z-20 pointer-events-none flex flex-col items-center">
     <div class="bg-white/95 backdrop-blur-md border border-slate-300 w-full max-w-xl rounded-2xl px-3 py-2 sm:px-4 sm:py-2.5 shadow-xl pointer-events-auto flex flex-col gap-1.5 sm:gap-2">
-
-      <!-- Rep 1 / Rep 2 / Rep 3 快捷跳轉列 -->
       <div id="rep-jump-bar" class="hidden flex items-center justify-between gap-1.5 pb-1 border-b border-slate-200">
         <span class="text-[10px] font-mono font-bold text-slate-500">快速跳轉軌跡:</span>
         <div id="rep-buttons-container" class="flex items-center gap-1.5"></div>
@@ -231,8 +199,7 @@
       </div>
 
       <div class="flex items-center space-x-2 w-full">
-        <input id="trajectory-slider" type="range" min="0" max="0" value="0" step="1" 
-               class="flex-1 h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer focus:outline-none" />
+        <input id="trajectory-slider" type="range" min="0" max="0" value="0" step="1" class="flex-1 h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer focus:outline-none" />
       </div>
 
       <div class="flex items-center justify-between w-full">
@@ -242,28 +209,16 @@
         </button>
 
         <div class="flex items-center space-x-1 sm:space-x-1.5">
-          <button id="btn-first-frame" class="hidden sm:inline-flex p-1.5 rounded-lg hover:bg-slate-100 text-slate-600 hover:text-slate-950 transition" title="第一幀">
-            <i data-lucide="skip-back" class="w-4 h-4"></i>
-          </button>
-          <button id="btn-prev-frame" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-600 hover:text-slate-950 transition" title="上一幀">
-            <i data-lucide="step-back" class="w-4 h-4"></i>
-          </button>
-          <button id="btn-play" class="p-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold transition shadow-md active:scale-95 mx-1">
-            <i id="play-icon" data-lucide="play" class="w-4 h-4 fill-current"></i>
-          </button>
-          <button id="btn-next-frame" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-600 hover:text-slate-950 transition" title="下一幀">
-            <i data-lucide="step-forward" class="w-4 h-4"></i>
-          </button>
-          <button id="btn-last-frame" class="hidden sm:inline-flex p-1.5 rounded-lg hover:bg-slate-100 text-slate-600 hover:text-slate-950 transition" title="最後一幀">
-            <i data-lucide="skip-forward" class="w-4 h-4"></i>
-          </button>
+          <button id="btn-first-frame" class="hidden sm:inline-flex p-1.5 rounded-lg hover:bg-slate-100 text-slate-600 hover:text-slate-950 transition" title="第一幀"><i data-lucide="skip-back" class="w-4 h-4"></i></button>
+          <button id="btn-prev-frame" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-600 hover:text-slate-950 transition" title="上一幀"><i data-lucide="step-back" class="w-4 h-4"></i></button>
+          <button id="btn-play" class="p-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold transition shadow-md active:scale-95 mx-1"><i id="play-icon" data-lucide="play" class="w-4 h-4 fill-current"></i></button>
+          <button id="btn-next-frame" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-600 hover:text-slate-950 transition" title="下一幀"><i data-lucide="step-forward" class="w-4 h-4"></i></button>
+          <button id="btn-last-frame" class="hidden sm:inline-flex p-1.5 rounded-lg hover:bg-slate-100 text-slate-600 hover:text-slate-950 transition" title="最後一幀"><i data-lucide="skip-forward" class="w-4 h-4"></i></button>
         </div>
 
         <div class="flex items-center space-x-1 sm:space-x-1.5">
           <span id="active-speed-tag" class="text-[10px] font-mono px-1.5 sm:px-2 py-0.5 rounded bg-emerald-50 border border-emerald-300 text-emerald-800 font-bold">15 FPS</span>
-          <button id="btn-speed" class="px-1.5 sm:px-2 py-0.5 rounded-lg text-[10px] sm:text-[11px] font-mono bg-slate-100 border border-slate-300 text-slate-700 hover:text-cyan-800 transition">
-            <span>速度</span>
-          </button>
+          <button id="btn-speed" class="px-1.5 sm:px-2 py-0.5 rounded-lg text-[10px] sm:text-[11px] font-mono bg-slate-100 border border-slate-300 text-slate-700 hover:text-cyan-800 transition"><span>速度</span></button>
         </div>
       </div>
     </div>
@@ -298,49 +253,17 @@
       stageA: null, stageB: null,
       compA: null, trajCompA: null, trajectoryA: null, totalFramesA: 1, currentFrameA: 0,
       compB: null, trajCompB: null, trajectoryB: null, totalFramesB: 1,
-
-      isSplitMode: false,
-      syncCamera: true,
-      isSyncingCam: false,
-
-      isPlaying: false,
-      fps: 15,
-      loopMode: 'loop',
-      direction: 1,
-
-      interpolateOn: true,
-      interpolateStep: 3,
-      focusTarget: 'overview',
-      showPlanes: true,
-      showGhost: false,
-
-      deltaOffsetA: 0,
-      actualKResnoInPdbA: null,
-      actualDGResnoInPdbA: null,
-      actualB81ResnoInPdbA: null,
-      b81ResnameA: 'B81',
-      focusAtomIndicesA: [],
-      compStepResnosA: null,
-      currentDistance: 2.8,
-      currentStepAngleA: 0,
-      ghostCacheA: [],
-      biiStatsA: null,
-
-      deltaOffsetB: 0,
-      actualKResnoInPdbB: null,
-      actualDGResnoInPdbB: null,
-      actualB81ResnoInPdbB: null,
-      b81ResnameB: 'B81',
-      focusAtomIndicesB: [],
-      compStepResnosB: null,
-      currentDistanceB: 2.8,
-      currentStepAngleB: 0,
-      ghostCacheB: [],
-      biiStatsB: null,
-
-      dnaRungStubsA: [],
-      dnaRungStubsB: [],
-      ssSchemeIds: null
+      isSplitMode: false, syncCamera: true, isSyncingCam: false,
+      isPlaying: false, fps: 15, loopMode: 'loop', direction: 1,
+      interpolateOn: true, interpolateStep: 3, focusTarget: 'overview',
+      showPlanes: true, showGhost: false,
+      deltaOffsetA: 0, actualKResnoInPdbA: null, actualDGResnoInPdbA: null, actualB81ResnoInPdbA: null,
+      b81ResnameA: 'B81', focusAtomIndicesA: [], compStepResnosA: null,
+      currentDistance: 2.8, currentStepAngleA: 0, ghostCacheA: [], biiStatsA: null,
+      deltaOffsetB: 0, actualKResnoInPdbB: null, actualDGResnoInPdbB: null, actualB81ResnoInPdbB: null,
+      b81ResnameB: 'B81', focusAtomIndicesB: [], compStepResnosB: null,
+      currentDistanceB: 2.8, currentStepAngleB: 0, ghostCacheB: [], biiStatsB: null,
+      dnaRungStubsA: [], dnaRungStubsB: [], ssSchemeIds: null
     };
 
     lucide.createIcons();
@@ -353,11 +276,9 @@
       hudBAngleVal: document.getElementById('hud-b-angle-val'),
       hudBDistVal: document.getElementById('hud-b-dist-val'),
       hudBBiVal: document.getElementById('hud-b-bi-val'),
-
       fileSelectorA: document.getElementById('file-selector-a'),
       fileSelectorB: document.getElementById('file-selector-b'),
       fileBoxB: document.getElementById('file-box-b'),
-
       btnToggleSplit: document.getElementById('btn-toggle-split'),
       splitStatus: document.getElementById('split-status'),
       btnToggleSync: document.getElementById('btn-toggle-sync'),
@@ -368,7 +289,6 @@
       ghostStatus: document.getElementById('ghost-status'),
       btnToggleInterpolate: document.getElementById('btn-toggle-interpolate'),
       interpolateStatus: document.getElementById('interpolate-status'),
-
       loadingOverlay: document.getElementById('loading-overlay'),
       loadingText: document.getElementById('loading-text'),
       bottomTimeline: document.getElementById('bottom-timeline'),
@@ -387,11 +307,9 @@
       loopLabel: document.getElementById('loop-label'),
       btnSpeed: document.getElementById('btn-speed'),
       activeSpeedTag: document.getElementById('active-speed-tag'),
-
       btnResetView: document.getElementById('btn-reset-view'),
       btnFocusInterface: document.getElementById('btn-focus-interface'),
       focusBtnText: document.getElementById('focus-btn-text'),
-
       hudAngleRef: document.getElementById('hud-angle-ref'),
       hudAngleVal: document.getElementById('hud-angle-val'),
       hudAngleBar: document.getElementById('hud-angle-bar'),
@@ -399,14 +317,12 @@
       hudDistBar: document.getElementById('hud-dist-bar'),
       hudStateBadge: document.getElementById('hud-state-badge'),
       statusIndicatorDot: document.getElementById('status-indicator-dot'),
-
       hudBiStateBadge: document.getElementById('hud-bi-state-badge'),
       hudEpsZetaVal: document.getElementById('hud-eps-zeta-val'),
       hudBiiOcc: document.getElementById('hud-bii-occ'),
       hudBiiFlips: document.getElementById('hud-bii-flips')
     };
 
-    // 徹底清除舞台上指定名稱的舊 Shape 元件，防止任何殘影或幾何殘留
     function purgeShapeComponentsByName(stage, nameList) {
       if (!stage || !stage.compList) return;
       const toRemove = stage.compList.filter(c => c && nameList.includes(c.name));
@@ -446,13 +362,9 @@
           const btn = document.createElement('button');
           btn.type = 'button';
           btn.dataset.repIndex = String(r);
-          btn.dataset.startFrame = String(startFrame);
           btn.className = 'rep-jump-btn px-2 py-0.5 rounded-md text-[10px] font-mono font-bold border transition bg-slate-100 border-slate-300 text-slate-700 hover:bg-cyan-50 hover:border-cyan-400 hover:text-cyan-800';
           btn.textContent = `Rep ${r + 1} (${startFrame})`;
-          btn.addEventListener('click', () => {
-            pausePlayback();
-            setFrame(startFrame);
-          });
+          btn.addEventListener('click', () => { pausePlayback(); setFrame(startFrame); });
           dom.repButtonsContainer.appendChild(btn);
         }
         dom.repJumpBar.classList.remove('hidden');
@@ -466,14 +378,11 @@
     function highlightActiveRepButton(frameIdx, totalFrames) {
       if (totalFrames < 500 || totalFrames % FRAMES_PER_REPLICA !== 0) return;
       const activeRep = Math.floor(frameIdx / FRAMES_PER_REPLICA);
-      const btns = dom.repButtonsContainer.querySelectorAll('.rep-jump-btn');
-      btns.forEach(btn => {
+      dom.repButtonsContainer.querySelectorAll('.rep-jump-btn').forEach(btn => {
         const idx = parseInt(btn.dataset.repIndex, 10);
-        if (idx === activeRep) {
-          btn.className = 'rep-jump-btn px-2 py-0.5 rounded-md text-[10px] font-mono font-bold border transition bg-cyan-600 border-cyan-700 text-white shadow-sm';
-        } else {
-          btn.className = 'rep-jump-btn px-2 py-0.5 rounded-md text-[10px] font-mono font-bold border transition bg-slate-100 border-slate-300 text-slate-700 hover:bg-cyan-50 hover:border-cyan-400 hover:text-cyan-800';
-        }
+        btn.className = idx === activeRep
+          ? 'rep-jump-btn px-2 py-0.5 rounded-md text-[10px] font-mono font-bold border transition bg-cyan-600 border-cyan-700 text-white shadow-sm'
+          : 'rep-jump-btn px-2 py-0.5 rounded-md text-[10px] font-mono font-bold border transition bg-slate-100 border-slate-300 text-slate-700 hover:bg-cyan-50 hover:border-cyan-400 hover:text-cyan-800';
       });
     }
 
@@ -550,7 +459,6 @@
         cx += ringPts[i][0]; cy += ringPts[i][1]; cz += ringPts[i][2];
       }
       const center = [cx / ringPts.length, cy / ringPts.length, cz / ringPts.length];
-
       let nx = 0, ny = 0, nz = 0;
       for (let i = 0; i < ringPts.length; i++) {
         const curr = ringPts[i];
@@ -559,15 +467,13 @@
         ny += (curr[2] - next[2]) * (curr[0] + next[0]);
         nz += (curr[0] - next[0]) * (curr[1] + next[1]);
       }
-      const normal = vecNorm([nx, ny, nz]);
-      return { center, normal };
+      return { center, normal: vecNorm([nx, ny, nz]) };
     }
 
     function computeInterPlaneAngle(plane1, plane2) {
       if (!plane1 || !plane2) return 0;
       const dot = Math.abs(vecDot(plane1.normal, plane2.normal));
-      const clamped = Math.max(-1, Math.min(1, dot));
-      return (Math.acos(clamped) * 180) / Math.PI;
+      return (Math.acos(Math.max(-1, Math.min(1, dot))) * 180) / Math.PI;
     }
 
     function isHeavyAtomName(aname) {
@@ -584,14 +490,12 @@
       structure.eachResidue(r => {
         const rn = (r.resname || '').trim().toUpperCase();
         if (r.isProtein()) {
-          protResList.push({ resno: r.resno, code: AA_MAP[rn] || 'X', resname: rn, resObj: r });
+          protResList.push({ resno: r.resno, code: AA_MAP[rn] || 'X', resname: rn });
         } else {
           const isDna = r.isNucleic() || /^(D[ATCG][35]?|[ATCG][35]?)$/.test(rn);
           if (isDna) {
             let backboneAtom = null, baseRing = null;
-            const ringIndices = {};
-            const bbIndices = {};
-            const heavyAtomIndices = [];
+            const ringIndices = {}, bbIndices = {}, heavyAtomIndices = [];
             r.eachAtom(a => {
               const aname = a.atomname.trim();
               if (isHeavyAtomName(aname)) heavyAtomIndices.push(a.index);
@@ -601,21 +505,13 @@
                 ringIndices[aname] = a.index;
                 if (!baseRing || aname === "N1" || aname === "N3") baseRing = a.index;
               }
-              if (["C4'", "C3'", "O3'", "P", "O5'"].includes(aname)) {
-                bbIndices[aname] = a.index;
-              }
+              if (["C4'", "C3'", "O3'", "P", "O5'"].includes(aname)) bbIndices[aname] = a.index;
             });
             if (!backboneAtom) r.eachAtom(a => { if (!backboneAtom) backboneAtom = a.index; });
             if (!baseRing) baseRing = backboneAtom;
             nucleicResList.push({
-              c1Index: backboneAtom,
-              ringIndex: baseRing,
-              ringIndices,
-              bbIndices,
-              heavyAtomIndices,
-              resname: rn,
-              resno: r.resno,
-              chainname: r.chainname
+              c1Index: backboneAtom, ringIndex: baseRing, ringIndices, bbIndices,
+              heavyAtomIndices, resname: rn, resno: r.resno, chainname: r.chainname
             });
           }
         }
@@ -640,7 +536,6 @@
       const res81 = found81 ? found81.resno : STANDARD_TARGET_B81;
       const name81 = found81 ? `${found81.resname.replace(/[35]$/, '')}${found81.resno}` : `B${res81}`;
 
-      // 精準蒐集只有「-1 位置 DNA (found81)」與「0 位置 DNA (found82)」的重原子索引，絕不選到其他任何 DNA 或蛋白
       const focusAtomIndices = [];
       if (found81 && found81.heavyAtomIndices) focusAtomIndices.push(...found81.heavyAtomIndices);
       if (found82 && found82.heavyAtomIndices) focusAtomIndices.push(...found82.heavyAtomIndices);
@@ -659,9 +554,7 @@
         });
         if (bestPartner0) {
           const partnerMinus1 = nucleicResList.find(d => d.resno === bestPartner0.resno + 1) || nucleicResList.find(d => d.resno === bestPartner0.resno - 1);
-          if (partnerMinus1) {
-            compStepResnos = { res0Prime: bestPartner0, resM1Prime: partnerMinus1 };
-          }
+          if (partnerMinus1) compStepResnos = { res0Prime: bestPartner0, resM1Prime: partnerMinus1 };
         }
       }
 
@@ -670,19 +563,15 @@
       }));
 
       return {
-        deltaOffset, actualKResno,
-        actualDGResno: res82, actualB81Resno: res81, b81Resname: name81,
-        focusAtomIndices,
-        resObj82: found82, resObj81: found81,
-        compStepResnos, rungs
+        deltaOffset, actualKResno, actualDGResno: res82, actualB81Resno: res81, b81Resname: name81,
+        focusAtomIndices, resObj82: found82, resObj81: found81, compStepResnos, rungs
       };
     }
 
     function precomputeTrajectoryAnalytics(comp, trajectory, info) {
       if (!comp || !trajectory || !trajectory.frames || trajectory.frames.length === 0) return null;
       const frames = trajectory.frames;
-      const r81 = info.resObj81;
-      const r82 = info.resObj82;
+      const r81 = info.resObj81, r82 = info.resObj82;
       if (!r81 || !r82) return null;
 
       const ringIdx81 = SIX_RING_ATOMS.map(an => r81.ringIndices[an]).filter(x => x !== undefined);
@@ -711,19 +600,11 @@
         const { res0Prime, resM1Prime } = info.compStepResnos;
         const upstream = res0Prime.resno < resM1Prime.resno ? res0Prime : resM1Prime;
         const downstream = res0Prime.resno < resM1Prime.resno ? resM1Prime : res0Prime;
-
-        const c4p = upstream.bbIndices["C4'"];
-        const c3p = upstream.bbIndices["C3'"];
-        const o3p = upstream.bbIndices["O3'"];
-        const pNext = downstream.bbIndices["P"];
-        const o5pNext = downstream.bbIndices["O5'"];
+        const c4p = upstream.bbIndices["C4'"], c3p = upstream.bbIndices["C3'"], o3p = upstream.bbIndices["O3'"];
+        const pNext = downstream.bbIndices["P"], o5pNext = downstream.bbIndices["O5'"];
 
         if ([c4p, c3p, o3p, pNext, o5pNext].every(x => x !== undefined)) {
-          let biiCount = 0;
-          let flips = 0;
-          let prevIsBII = null;
-          let validFrames = 0;
-
+          let biiCount = 0, flips = 0, prevIsBII = null, validFrames = 0;
           for (let f = 0; f < frames.length; f++) {
             const c = frames[f];
             if (!c) continue;
@@ -739,16 +620,9 @@
             prevIsBII = isBII;
             validFrames++;
           }
-          if (validFrames > 0) {
-            biiStats = {
-              occPct: (biiCount / validFrames) * 100,
-              flips,
-              indices: { c4p, c3p, o3p, pNext, o5pNext }
-            };
-          }
+          if (validFrames > 0) biiStats = { occPct: (biiCount / validFrames) * 100, flips, indices: { c4p, c3p, o3p, pNext, o5pNext } };
         }
       }
-
       return { ghostList, biiStats };
     }
 
@@ -765,55 +639,33 @@
       const pts81 = {}, pts82 = {};
       st.eachResidue(r => {
         if (!r.isProtein() && r.resno === b81Res) {
-          r.eachAtom(a => {
-            const an = a.atomname.trim();
-            if (SIX_RING_ATOMS.includes(an)) pts81[an] = [a.x, a.y, a.z];
-          });
+          r.eachAtom(a => { const an = a.atomname.trim(); if (SIX_RING_ATOMS.includes(an)) pts81[an] = [a.x, a.y, a.z]; });
         }
         if (!r.isProtein() && r.resno === dgRes) {
-          r.eachAtom(a => {
-            const an = a.atomname.trim();
-            if (SIX_RING_ATOMS.includes(an)) pts82[an] = [a.x, a.y, a.z];
-          });
+          r.eachAtom(a => { const an = a.atomname.trim(); if (SIX_RING_ATOMS.includes(an)) pts82[an] = [a.x, a.y, a.z]; });
         }
       });
 
-      const arr81 = SIX_RING_ATOMS.map(k => pts81[k]).filter(Boolean);
-      const arr82 = SIX_RING_ATOMS.map(k => pts82[k]).filter(Boolean);
-      const plane81 = fitRingPlane(arr81);
-      const plane82 = fitRingPlane(arr82);
+      const plane81 = fitRingPlane(SIX_RING_ATOMS.map(k => pts81[k]).filter(Boolean));
+      const plane82 = fitRingPlane(SIX_RING_ATOMS.map(k => pts82[k]).filter(Boolean));
       if (!plane81 || !plane82) return;
-
-      if (vecDot(plane81.normal, plane82.normal) < 0) {
-        plane81.normal = vecScale(plane81.normal, -1);
-      }
+      if (vecDot(plane81.normal, plane82.normal) < 0) plane81.normal = vecScale(plane81.normal, -1);
 
       const angleDeg = computeInterPlaneAngle(plane81, plane82);
       if (isPanelA) {
         appState.currentStepAngleA = angleDeg;
         dom.hudAngleVal.textContent = `${angleDeg.toFixed(2)} °`;
-        const pct = Math.min(100, Math.max(0, (angleDeg / 25.0) * 100));
-        dom.hudAngleBar.style.width = `${pct}%`;
+        dom.hudAngleBar.style.width = `${Math.min(100, Math.max(0, (angleDeg / 25.0) * 100))}%`;
       } else {
         appState.currentStepAngleB = angleDeg;
         dom.hudBAngleVal.textContent = `${angleDeg.toFixed(2)} °`;
       }
 
       const shape = new NGL.Shape(shapeName);
-      const discRadius = 2.25;
-      const arrowLen = 3.1;
-
-      const c81Top = vecAdd(plane81.center, vecScale(plane81.normal, 0.04));
-      const c81Bot = vecSub(plane81.center, vecScale(plane81.normal, 0.04));
-      const tip81 = vecAdd(plane81.center, vecScale(plane81.normal, arrowLen));
-      shape.addCylinder(c81Bot, c81Top, [0.96, 0.45, 0.09], discRadius);
-      shape.addArrow(plane81.center, tip81, [0.92, 0.35, 0.05], 0.16);
-
-      const c82Top = vecAdd(plane82.center, vecScale(plane82.normal, 0.04));
-      const c82Bot = vecSub(plane82.center, vecScale(plane82.normal, 0.04));
-      const tip82 = vecAdd(plane82.center, vecScale(plane82.normal, arrowLen));
-      shape.addCylinder(c82Bot, c82Top, [0.06, 0.73, 0.51], discRadius);
-      shape.addArrow(plane82.center, tip82, [0.02, 0.59, 0.41], 0.16);
+      shape.addCylinder(vecSub(plane81.center, vecScale(plane81.normal, 0.04)), vecAdd(plane81.center, vecScale(plane81.normal, 0.04)), [0.96, 0.45, 0.09], 2.25);
+      shape.addArrow(plane81.center, vecAdd(plane81.center, vecScale(plane81.normal, 3.1)), [0.92, 0.35, 0.05], 0.16);
+      shape.addCylinder(vecSub(plane82.center, vecScale(plane82.normal, 0.04)), vecAdd(plane82.center, vecScale(plane82.normal, 0.04)), [0.06, 0.73, 0.51], 2.25);
+      shape.addArrow(plane82.center, vecAdd(plane82.center, vecScale(plane82.normal, 3.1)), [0.02, 0.59, 0.41], 0.16);
 
       const shapeComp = stage.addComponentFromObject(shape);
       shapeComp.addRepresentation("buffer", { opacity: 0.58 });
@@ -829,136 +681,16 @@
 
       const shape = new NGL.Shape(shapeName);
       const ghostColor = [0.39, 0.40, 0.95];
-
       cache.forEach(item => {
         const pts = item.ringPts;
-        for (let i = 0; i < pts.length; i++) {
-          shape.addCylinder(pts[i], pts[(i + 1) % pts.length], ghostColor, 0.06);
-        }
-        const tip = vecAdd(item.center, vecScale(item.normal, 2.5));
-        shape.addCylinder(item.center, tip, ghostColor, 0.05);
+        for (let i = 0; i < pts.length; i++) shape.addCylinder(pts[i], pts[(i + 1) % pts.length], ghostColor, 0.06);
+        shape.addCylinder(item.center, vecAdd(item.center, vecScale(item.normal, 2.5)), ghostColor, 0.05);
       });
 
       const shapeComp = stage.addComponentFromObject(shape);
       shapeComp.addRepresentation("buffer", { opacity: 0.28 });
     }
 
-    function updateDynamicInteractionsAndHUD(structureA, structureB) {
-      const DIST_CUTOFF = 3.5;
-      let bondLineA = null;
-      let bondLineB = null;
-
-      if (structureA && appState.actualKResnoInPdbA) {
-        let nzAtom = null, ceAtom = null, hzAtoms = [], targetO6 = null;
-
-        structureA.eachResidue(r => {
-          const rn = (r.resname || '').trim().toUpperCase();
-          if (r.resno === appState.actualKResnoInPdbA && (r.isProtein() || rn === 'LYS')) {
-            r.eachAtom(a => {
-              const an = a.atomname.trim();
-              if (an === 'NZ') nzAtom = { index: a.index, x: a.x, y: a.y, z: a.z };
-              else if (an === 'CE') ceAtom = { index: a.index, x: a.x, y: a.y, z: a.z };
-              else if (an.includes('HZ')) hzAtoms.push({ index: a.index, x: a.x, y: a.y, z: a.z });
-            });
-          }
-          if (r.resno === appState.actualDGResnoInPdbA) {
-            r.eachAtom(a => {
-              if (a.atomname.trim() === 'O6') targetO6 = { index: a.index, x: a.x, y: a.y, z: a.z };
-            });
-          }
-        });
-
-        if (nzAtom && targetO6) {
-          const dist = Math.hypot(nzAtom.x - targetO6.x, nzAtom.y - targetO6.y, nzAtom.z - targetO6.z);
-          appState.currentDistance = dist;
-
-          let angleValid = true;
-          if (hzAtoms.length > 0) {
-            let maxAngle = 0;
-            hzAtoms.forEach(h => {
-              const ang = calculateAngle(nzAtom, h, targetO6);
-              if (ang > maxAngle) maxAngle = ang;
-            });
-            angleValid = (maxAngle >= 120.0);
-          } else if (ceAtom) {
-            angleValid = (calculateAngle(ceAtom, nzAtom, targetO6) >= 90.0);
-          }
-
-          const isBondFormed = (dist <= DIST_CUTOFF) && angleValid;
-          if (isBondFormed) bondLineA = { p1: [nzAtom.x, nzAtom.y, nzAtom.z], p2: [targetO6.x, targetO6.y, targetO6.z], dist };
-
-          dom.hudDistVal.textContent = `${dist.toFixed(2)} Å`;
-          const pct = Math.min(100, Math.max(0, ((dist - 2.0) / 3.0) * 100));
-          dom.hudDistBar.style.width = `${pct}%`;
-
-          if (isBondFormed) {
-            dom.statusIndicatorDot.className = 'w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0';
-            dom.hudDistVal.className = 'text-xs sm:text-sm font-mono font-bold text-emerald-700';
-            dom.hudDistBar.className = 'h-full bg-emerald-500 transition-all duration-150';
-            dom.hudStateBadge.textContent = '氫鍵鎖定';
-            dom.hudStateBadge.className = 'text-[8px] sm:text-[9px] font-mono px-1.5 py-0.5 rounded font-bold bg-emerald-50 border border-emerald-300 text-emerald-800';
-          } else {
-            dom.statusIndicatorDot.className = 'w-2 h-2 rounded-full bg-rose-500 shrink-0';
-            dom.hudDistVal.className = 'text-xs sm:text-sm font-mono font-bold text-rose-700';
-            dom.hudDistBar.className = 'h-full bg-rose-500 transition-all duration-150';
-            dom.hudStateBadge.textContent = '暫時偏離';
-            dom.hudStateBadge.className = 'text-[8px] sm:text-[9px] font-mono px-1.5 py-0.5 rounded font-bold bg-rose-50 border border-rose-300 text-rose-800';
-          }
-        }
-
-        if (appState.biiStatsA) {
-          const { c4p, c3p, o3p, pNext, o5pNext } = appState.biiStatsA.indices;
-          const getP = (idx) => { const a = structureA.getAtomProxy(idx); return [a.x, a.y, a.z]; };
-          const eps = calculateDihedral(getP(c4p), getP(c3p), getP(o3p), getP(pNext));
-          const zeta = calculateDihedral(getP(c3p), getP(o3p), getP(pNext), getP(o5pNext));
-          let diff = eps - zeta;
-          while (diff > 180) diff -= 360;
-          while (diff < -180) diff += 360;
-          const isBII = diff > 0;
-          dom.hudEpsZetaVal.textContent = `${diff.toFixed(1)} °`;
-          dom.hudBiStateBadge.textContent = isBII ? 'BII (翻轉)' : 'BI (標準)';
-          dom.hudBiStateBadge.className = isBII
-            ? 'px-1.5 py-0.5 rounded text-[9px] font-bold bg-indigo-600 text-white border border-indigo-700 animate-pulse'
-            : 'px-1.5 py-0.5 rounded text-[9px] font-bold bg-sky-100 text-sky-800 border border-sky-300';
-        }
-      }
-
-      const targetStructB = structureB || (appState.compB ? appState.compB.structure : null);
-      if (targetStructB && appState.actualKResnoInPdbB) {
-        let nzB = null, targetO6B = null;
-        targetStructB.eachResidue(r => {
-          const rn = (r.resname || '').trim().toUpperCase();
-          if (r.resno === appState.actualKResnoInPdbB && (r.isProtein() || rn === 'LYS')) {
-            r.eachAtom(a => { if (a.atomname.trim() === 'NZ') nzB = { index: a.index, x: a.x, y: a.y, z: a.z }; });
-          }
-          if (r.resno === appState.actualDGResnoInPdbB) {
-            r.eachAtom(a => { if (a.atomname.trim() === 'O6') targetO6B = { index: a.index, x: a.x, y: a.y, z: a.z }; });
-          }
-        });
-        if (nzB && targetO6B) {
-          const distB = Math.hypot(nzB.x - targetO6B.x, nzB.y - targetO6B.y, nzB.z - targetO6B.z);
-          appState.currentDistanceB = distB;
-          if (distB <= DIST_CUTOFF) bondLineB = { p1: [nzB.x, nzB.y, nzB.z], p2: [targetO6B.x, targetO6B.y, targetO6B.z], dist: distB };
-          dom.hudBDistVal.textContent = `${distB.toFixed(2)} Å`;
-          dom.hudBDistVal.className = distB <= DIST_CUTOFF ? 'text-emerald-700' : 'text-rose-700';
-        }
-        if (appState.biiStatsB) {
-          const { c4p, c3p, o3p, pNext, o5pNext } = appState.biiStatsB.indices;
-          const getP = (idx) => { const a = targetStructB.getAtomProxy(idx); return [a.x, a.y, a.z]; };
-          let diff = calculateDihedral(getP(c4p), getP(c3p), getP(o3p), getP(pNext)) - calculateDihedral(getP(c3p), getP(o3p), getP(pNext), getP(o5pNext));
-          while (diff > 180) diff -= 360;
-          while (diff < -180) diff += 360;
-          dom.hudBBiVal.textContent = `${diff > 0 ? 'BII' : 'BI'} (${appState.biiStatsB.occPct.toFixed(0)}%)`;
-        }
-      }
-
-      renderFocusOverlay(appState.stageA, appState.compA, true, bondLineA);
-      if (appState.compB) renderFocusOverlay(appState.stageB, appState.compB, false, bondLineB);
-      renderBaseStepPlanes(appState.stageA, appState.compA, true);
-      if (appState.compB) renderBaseStepPlanes(appState.stageB, appState.compB, false);
-    }
-
-    // 統一管理特寫模式下的標註與氫鍵虛線（每次更新前徹底清除舊物件，零殘留）
     function renderFocusOverlay(stage, comp, isPanelA, bondLine) {
       const shapeName = isPanelA ? "focus_overlay_a" : "focus_overlay_b";
       purgeShapeComponentsByName(stage, [shapeName]);
@@ -982,19 +714,117 @@
 
       if (posDG) shape.addText(posDG, [0.02, 0.47, 0.34], 1.45, `0: DG`);
       if (posB81) shape.addText(posB81, [0.85, 0.33, 0.02], 1.45, `-1: ${b81Name}`);
-
       if (bondLine) {
-        const mid = [
-          (bondLine.p1[0] + bondLine.p2[0]) * 0.5,
-          (bondLine.p1[1] + bondLine.p2[1]) * 0.5 + 0.35,
-          (bondLine.p1[2] + bondLine.p2[2]) * 0.5
-        ];
+        const mid = [(bondLine.p1[0] + bondLine.p2[0]) * 0.5, (bondLine.p1[1] + bondLine.p2[1]) * 0.5 + 0.35, (bondLine.p1[2] + bondLine.p2[2]) * 0.5];
         shape.addCylinder(bondLine.p1, bondLine.p2, [0.09, 0.64, 0.29], 0.055);
         shape.addText(mid, [0.02, 0.37, 0.27], 1.25, `${bondLine.dist.toFixed(2)} Å`);
       }
 
       const shapeComp = stage.addComponentFromObject(shape);
       shapeComp.addRepresentation("buffer");
+    }
+
+    function updateDynamicInteractionsAndHUD(structureA, structureB) {
+      const DIST_CUTOFF = 3.5;
+      let bondLineA = null, bondLineB = null;
+
+      if (structureA && appState.actualKResnoInPdbA) {
+        let nzAtom = null, ceAtom = null, hzAtoms = [], targetO6 = null;
+        structureA.eachResidue(r => {
+          const rn = (r.resname || '').trim().toUpperCase();
+          if (r.resno === appState.actualKResnoInPdbA && (r.isProtein() || rn === 'LYS')) {
+            r.eachAtom(a => {
+              const an = a.atomname.trim();
+              if (an === 'NZ') nzAtom = { x: a.x, y: a.y, z: a.z };
+              else if (an === 'CE') ceAtom = { x: a.x, y: a.y, z: a.z };
+              else if (an.includes('HZ')) hzAtoms.push({ x: a.x, y: a.y, z: a.z });
+            });
+          }
+          if (r.resno === appState.actualDGResnoInPdbA) {
+            r.eachAtom(a => { if (a.atomname.trim() === 'O6') targetO6 = { x: a.x, y: a.y, z: a.z }; });
+          }
+        });
+
+        if (nzAtom && targetO6) {
+          const dist = Math.hypot(nzAtom.x - targetO6.x, nzAtom.y - targetO6.y, nzAtom.z - targetO6.z);
+          appState.currentDistance = dist;
+          let angleValid = true;
+          if (hzAtoms.length > 0) {
+            let maxAngle = 0;
+            hzAtoms.forEach(h => { const ang = calculateAngle(nzAtom, h, targetO6); if (ang > maxAngle) maxAngle = ang; });
+            angleValid = (maxAngle >= 120.0);
+          } else if (ceAtom) {
+            angleValid = (calculateAngle(ceAtom, nzAtom, targetO6) >= 90.0);
+          }
+
+          const isBondFormed = (dist <= DIST_CUTOFF) && angleValid;
+          if (isBondFormed) bondLineA = { p1: [nzAtom.x, nzAtom.y, nzAtom.z], p2: [targetO6.x, targetO6.y, targetO6.z], dist };
+
+          dom.hudDistVal.textContent = `${dist.toFixed(2)} Å`;
+          dom.hudDistBar.style.width = `${Math.min(100, Math.max(0, ((dist - 2.0) / 3.0) * 100))}%`;
+          if (isBondFormed) {
+            dom.statusIndicatorDot.className = 'w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0';
+            dom.hudDistVal.className = 'text-xs sm:text-sm font-mono font-bold text-emerald-700';
+            dom.hudDistBar.className = 'h-full bg-emerald-500 transition-all duration-150';
+            dom.hudStateBadge.textContent = '氫鍵鎖定';
+            dom.hudStateBadge.className = 'text-[8px] sm:text-[9px] font-mono px-1.5 py-0.5 rounded font-bold bg-emerald-50 border border-emerald-300 text-emerald-800';
+          } else {
+            dom.statusIndicatorDot.className = 'w-2 h-2 rounded-full bg-rose-500 shrink-0';
+            dom.hudDistVal.className = 'text-xs sm:text-sm font-mono font-bold text-rose-700';
+            dom.hudDistBar.className = 'h-full bg-rose-500 transition-all duration-150';
+            dom.hudStateBadge.textContent = '暫時偏離';
+            dom.hudStateBadge.className = 'text-[8px] sm:text-[9px] font-mono px-1.5 py-0.5 rounded font-bold bg-rose-50 border border-rose-300 text-rose-800';
+          }
+        }
+
+        if (appState.biiStatsA) {
+          const { c4p, c3p, o3p, pNext, o5pNext } = appState.biiStatsA.indices;
+          const getP = (idx) => { const a = structureA.getAtomProxy(idx); return [a.x, a.y, a.z]; };
+          let diff = calculateDihedral(getP(c4p), getP(c3p), getP(o3p), getP(pNext)) - calculateDihedral(getP(c3p), getP(o3p), getP(pNext), getP(o5pNext));
+          while (diff > 180) diff -= 360;
+          while (diff < -180) diff += 360;
+          const isBII = diff > 0;
+          dom.hudEpsZetaVal.textContent = `${diff.toFixed(1)} °`;
+          dom.hudBiStateBadge.textContent = isBII ? 'BII (翻轉)' : 'BI (標準)';
+          dom.hudBiStateBadge.className = isBII
+            ? 'px-1.5 py-0.5 rounded text-[9px] font-bold bg-indigo-600 text-white border border-indigo-700 animate-pulse'
+            : 'px-1.5 py-0.5 rounded text-[9px] font-bold bg-sky-100 text-sky-800 border border-sky-300';
+        }
+      }
+
+      const targetStructB = structureB || (appState.compB ? appState.compB.structure : null);
+      if (targetStructB && appState.actualKResnoInPdbB) {
+        let nzB = null, targetO6B = null;
+        targetStructB.eachResidue(r => {
+          const rn = (r.resname || '').trim().toUpperCase();
+          if (r.resno === appState.actualKResnoInPdbB && (r.isProtein() || rn === 'LYS')) {
+            r.eachAtom(a => { if (a.atomname.trim() === 'NZ') nzB = { x: a.x, y: a.y, z: a.z }; });
+          }
+          if (r.resno === appState.actualDGResnoInPdbB) {
+            r.eachAtom(a => { if (a.atomname.trim() === 'O6') targetO6B = { x: a.x, y: a.y, z: a.z }; });
+          }
+        });
+        if (nzB && targetO6B) {
+          const distB = Math.hypot(nzB.x - targetO6B.x, nzB.y - targetO6B.y, nzB.z - targetO6B.z);
+          appState.currentDistanceB = distB;
+          if (distB <= DIST_CUTOFF) bondLineB = { p1: [nzB.x, nzB.y, nzB.z], p2: [targetO6B.x, targetO6B.y, targetO6B.z], dist: distB };
+          dom.hudBDistVal.textContent = `${distB.toFixed(2)} Å`;
+          dom.hudBDistVal.className = distB <= DIST_CUTOFF ? 'text-emerald-700' : 'text-rose-700';
+        }
+        if (appState.biiStatsB) {
+          const { c4p, c3p, o3p, pNext, o5pNext } = appState.biiStatsB.indices;
+          const getP = (idx) => { const a = targetStructB.getAtomProxy(idx); return [a.x, a.y, a.z]; };
+          let diff = calculateDihedral(getP(c4p), getP(c3p), getP(o3p), getP(pNext)) - calculateDihedral(getP(c3p), getP(o3p), getP(pNext), getP(o5pNext));
+          while (diff > 180) diff -= 360;
+          while (diff < -180) diff += 360;
+          dom.hudBBiVal.textContent = `${diff > 0 ? 'BII' : 'BI'} (${appState.biiStatsB.occPct.toFixed(0)}%)`;
+        }
+      }
+
+      renderFocusOverlay(appState.stageA, appState.compA, true, bondLineA);
+      if (appState.compB) renderFocusOverlay(appState.stageB, appState.compB, false, bondLineB);
+      renderBaseStepPlanes(appState.stageA, appState.compA, true);
+      if (appState.compB) renderBaseStepPlanes(appState.stageB, appState.compB, false);
     }
 
     function updateDnaRungs(stage, comp, stubs, isPanelA) {
@@ -1035,7 +865,6 @@
       const isFocus = appState.focusTarget === 'interface';
       const bgOpacity = isFocus ? 0.18 : 0.95;
 
-      // 1. 蛋白質與 DNA 基底 Cartoon
       comp.addRepresentation('cartoon', {
         sele: 'protein and (_C or _N or _O or _S) and not (_ZN or :ZN or [ZN] or zinc)',
         colorScheme: appState.ssSchemeIds.pymol_ss,
@@ -1047,7 +876,6 @@
         color: '#7dd3fc', radiusType: 'size', radiusSize: 0.55, opacity: bgOpacity
       });
 
-      // 2. 特寫模式時：精準只讓「-1 與 0 這兩個位置的 DNA」變成 Licorice（使用精確原子索引 @idx1,idx2,...）
       if (isFocus) {
         const idxList = isPanelA ? appState.focusAtomIndicesA : appState.focusAtomIndicesB;
         if (idxList && idxList.length > 0) {
@@ -1095,10 +923,7 @@
       }
 
       const AtA = [[0,0,0], [0,0,0], [0,0,0]];
-      for (let i = 0; i < 3; i++)
-        for (let j = 0; j < 3; j++)
-          for (let k = 0; k < 3; k++) AtA[i][j] += H[k][i] * H[k][j];
-
+      for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) for (let k = 0; k < 3; k++) AtA[i][j] += H[k][i] * H[k][j];
       const V = [[1,0,0], [0,1,0], [0,0,1]];
       const A = [[AtA[0][0], AtA[0][1], AtA[0][2]], [AtA[1][0], AtA[1][1], AtA[1][2]], [AtA[2][0], AtA[2][1], AtA[2][2]]];
 
@@ -1111,7 +936,6 @@
         const c = Math.cos(phi), s = Math.sin(phi);
         const J = [[1,0,0], [0,1,0], [0,0,1]];
         J[p][p] = c; J[q][q] = c; J[p][q] = s; J[q][p] = -s;
-
         const tempA = [[0,0,0], [0,0,0], [0,0,0]];
         for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) for (let k = 0; k < 3; k++) tempA[i][j] += J[k][i] * A[k][j];
         for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) { let sum = 0; for (let k = 0; k < 3; k++) sum += tempA[i][k] * J[k][j]; A[i][j] = sum; }
@@ -1124,20 +948,17 @@
       const order = [0, 1, 2].sort((a, b) => eig[b] - eig[a]);
       const S = order.map(i => Math.sqrt(Math.max(0, eig[i])));
       const V_sorted = [[V[0][order[0]], V[0][order[1]], V[0][order[2]]], [V[1][order[0]], V[1][order[1]], V[1][order[2]]], [V[2][order[0]], V[2][order[1]], V[2][order[2]]]];
-
       const U = [[0,0,0], [0,0,0], [0,0,0]];
       for (let col = 0; col < 3; col++) {
         const s_inv = S[col] > 1e-6 ? 1.0 / S[col] : 0.0;
         for (let row = 0; row < 3; row++) { let sum = 0; for (let k = 0; k < 3; k++) sum += H[row][k] * V_sorted[k][col]; U[row][col] = sum * s_inv; }
       }
-
       const R_cand = [[0,0,0], [0,0,0], [0,0,0]];
       for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) for (let k = 0; k < 3; k++) R_cand[i][j] += U[i][k] * V_sorted[j][k];
       const detUV = R_cand[0][0]*(R_cand[1][1]*R_cand[2][2]-R_cand[1][2]*R_cand[2][1]) - R_cand[0][1]*(R_cand[1][0]*R_cand[2][2]-R_cand[1][2]*R_cand[2][0]) + R_cand[0][2]*(R_cand[1][0]*R_cand[2][1]-R_cand[1][1]*R_cand[2][0]);
       const E = [[1,0,0], [0,1,0], [0,0, (detUV < 0 ? -1 : 1)]];
       const R = [[0,0,0], [0,0,0], [0,0,0]];
       for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) for (let k = 0; k < 3; k++) R[i][j] += (U[i][k] * E[k][k]) * V_sorted[j][k];
-
       return { R, cp, cq };
     }
 
@@ -1152,21 +973,8 @@
       if (!appState.compA || !appState.compB) return;
       const sA = appState.compA.structure, sB = appState.compB.structure;
       const mapA = new Map(), mapB = new Map();
-
-      sA.eachResidue(r => {
-        if (!r.isProtein()) {
-          r.eachAtom(a => {
-            if (a.atomname.trim() === "C1'") mapA.set(`DNA_${r.resno}`, [a.x, a.y, a.z]);
-          });
-        }
-      });
-      sB.eachResidue(r => {
-        if (!r.isProtein()) {
-          r.eachAtom(a => {
-            if (a.atomname.trim() === "C1'") mapB.set(`DNA_${r.resno}`, [a.x, a.y, a.z]);
-          });
-        }
-      });
+      sA.eachResidue(r => { if (!r.isProtein()) r.eachAtom(a => { if (a.atomname.trim() === "C1'") mapA.set(`DNA_${r.resno}`, [a.x, a.y, a.z]); }); });
+      sB.eachResidue(r => { if (!r.isProtein()) r.eachAtom(a => { if (a.atomname.trim() === "C1'") mapB.set(`DNA_${r.resno}`, [a.x, a.y, a.z]); }); });
 
       const ptsA = [], ptsB = [];
       mapA.forEach((pA, key) => { if (mapB.has(key)) { ptsA.push(pA); ptsB.push(mapB.get(key)); } });
@@ -1179,9 +987,7 @@
       const transformCoordsArray = (arr) => {
         if (!arr) return;
         for (let i = 0; i < arr.length; i += 3) {
-          const dx = arr[i] - cq[0];
-          const dy = arr[i + 1] - cq[1];
-          const dz = arr[i + 2] - cq[2];
+          const dx = arr[i] - cq[0], dy = arr[i + 1] - cq[1], dz = arr[i + 2] - cq[2];
           arr[i] = R[0][0] * dx + R[0][1] * dy + R[0][2] * dz + cp[0];
           arr[i + 1] = R[1][0] * dx + R[1][1] * dy + R[1][2] * dz + cp[1];
           arr[i + 2] = R[2][0] * dx + R[2][1] * dy + R[2][2] * dz + cp[2];
@@ -1190,19 +996,15 @@
 
       if (sB.atomStore && sB.atomStore.x) {
         for (let i = 0; i < sB.atomCount; i++) {
-          const dx = sB.atomStore.x[i] - cq[0];
-          const dy = sB.atomStore.y[i] - cq[1];
-          const dz = sB.atomStore.z[i] - cq[2];
+          const dx = sB.atomStore.x[i] - cq[0], dy = sB.atomStore.y[i] - cq[1], dz = sB.atomStore.z[i] - cq[2];
           sB.atomStore.x[i] = R[0][0] * dx + R[0][1] * dy + R[0][2] * dz + cp[0];
           sB.atomStore.y[i] = R[1][0] * dx + R[1][1] * dy + R[1][2] * dz + cp[1];
           sB.atomStore.z[i] = R[2][0] * dx + R[2][1] * dy + R[2][2] * dz + cp[2];
         }
       }
-
       if (appState.trajectoryB && appState.trajectoryB.frames) {
         appState.trajectoryB.frames.forEach(frameCoords => transformCoordsArray(frameCoords));
       }
-
       if (appState.ghostCacheB) {
         appState.ghostCacheB.forEach(item => {
           transformCoordsArrayFlatten(item.center, R, cp, cq);
@@ -1213,7 +1015,6 @@
           item.ringPts.forEach(pt => transformCoordsArrayFlatten(pt, R, cp, cq));
         });
       }
-
       sB.refreshPosition();
       appState.compB.updateRepresentations({ position: true });
       syncCameraBToA();
@@ -1222,8 +1023,7 @@
     function syncCameraBToA() {
       if (appState.stageA && appState.stageB && appState.syncCamera) {
         appState.isSyncingCam = true;
-        const orient = appState.stageA.viewerControls.getOrientation();
-        appState.stageB.viewerControls.orient(orient);
+        appState.stageB.viewerControls.orient(appState.stageA.viewerControls.getOrientation());
         appState.stageB.viewer.requestRender();
         appState.isSyncingCam = false;
       }
@@ -1233,20 +1033,15 @@
       const maxF = appState.totalFramesA - 1;
       const f = Math.max(0, Math.min(targetFrame, maxF));
       appState.currentFrameA = f;
-
       if (appState.trajectoryA) appState.trajectoryA.setFrame(f);
       if (appState.trajectoryB) {
         const totalB = Math.max(appState.trajectoryB.frameCount || 1, appState.totalFramesB || 1);
         appState.trajectoryB.setFrame(f % totalB);
         appState.stageB.viewer.requestRender();
       }
-
-      const stA = appState.compA ? appState.compA.structure : null;
-      const stB = appState.compB ? appState.compB.structure : null;
-      updateDynamicInteractionsAndHUD(stA, stB);
+      updateDynamicInteractionsAndHUD(appState.compA ? appState.compA.structure : null, appState.compB ? appState.compB.structure : null);
       updateDnaRungs(appState.stageA, appState.compA, appState.dnaRungStubsA, true);
       if (appState.compB) updateDnaRungs(appState.stageB, appState.compB, appState.dnaRungStubsB, false);
-
       dom.slider.value = f;
       dom.sliderCurr.textContent = f;
       updateTimeDisplay(f, appState.totalFramesA);
@@ -1310,7 +1105,6 @@
     function toggleInterfaceFocus() {
       if (!appState.compA) return;
       appState.focusTarget = (appState.focusTarget === 'interface') ? 'overview' : 'interface';
-
       if (appState.focusTarget === 'interface') {
         dom.btnFocusInterface.classList.add('bg-emerald-100', 'border-emerald-600');
         dom.focusBtnText.textContent = '返回總覽';
@@ -1318,10 +1112,8 @@
         dom.btnFocusInterface.classList.remove('bg-emerald-100', 'border-emerald-600');
         dom.focusBtnText.textContent = '特寫 -1/0 介面';
       }
-
       applyRepresentations(true);
       if (appState.compB) applyRepresentations(false);
-
       if (appState.focusTarget === 'overview') {
         appState.stageA.autoView(350);
       } else {
@@ -1345,21 +1137,14 @@
       const labelName = displayName || (typeof source === 'string' ? source : source.name);
       showLoading(`載入並分析 Panel A: ${labelName}`);
       dom.bottomTimeline.classList.add('hidden');
-
       try {
         appState.stageA.removeAllComponents();
-
         const comp = await appState.stageA.loadFile(source, { defaultRepresentation: false, asTrajectory: true });
         appState.compA = comp;
-        const cleanTitle = labelName.replace(/\.pdb(\.gz)?$/i, '');
-        dom.badgeTitleA.textContent = cleanTitle;
+        dom.badgeTitleA.textContent = labelName.replace(/\.pdb(\.gz)?$/i, '');
 
         const seqTag = detectSequenceTag(labelName);
-        if (seqTag && PAPER_BENCHMARKS[seqTag]) {
-          dom.hudAngleRef.textContent = `${seqTag} 均值: ${PAPER_BENCHMARKS[seqTag].angle}`;
-        } else {
-          dom.hudAngleRef.textContent = `50-100ns 統計`;
-        }
+        dom.hudAngleRef.textContent = (seqTag && PAPER_BENCHMARKS[seqTag]) ? `${seqTag} 均值: ${PAPER_BENCHMARKS[seqTag].angle}` : `50-100ns 統計`;
 
         normalizeAmberResidues(comp.structure);
         applySecondaryStructure(comp);
@@ -1389,7 +1174,6 @@
             }
           }
           applyRepresentations(true);
-
           if (count > 1) {
             appState.totalFramesA = count;
             dom.slider.max = count - 1;
@@ -1420,7 +1204,6 @@
         if (appState.focusTarget === 'overview') comp.autoView(350);
         else { const seleA = getFocusSelectionString(true); if (seleA) comp.autoView(seleA, 350); }
         setTimeout(syncCameraBToA, 370);
-
       } catch (err) {
         console.error('結構 A 載入失敗:', err);
         alert('檔案 A 載入失敗，請確認 PDB 格式。');
@@ -1433,10 +1216,8 @@
       if (!source) return;
       const labelName = displayName || (typeof source === 'string' ? source : source.name);
       showLoading(`載入並疊合 Panel B: ${labelName}`);
-
       try {
         appState.stageB.removeAllComponents();
-
         const comp = await appState.stageB.loadFile(source, { defaultRepresentation: false, asTrajectory: true });
         appState.compB = comp;
         dom.badgeTitleB.textContent = labelName.replace(/\.pdb(\.gz)?$/i, '');
@@ -1478,7 +1259,6 @@
 
         trajCompB.trajectory.signals.countChanged.add(setupFramesB);
         setupFramesB(trajCompB.trajectory.frameCount || 1);
-
       } catch (err) {
         console.error('結構 B 載入失敗:', err);
         alert('對比檔案 B 載入失敗。');
@@ -1493,18 +1273,12 @@
       dom.splitStatus.className = 'font-bold text-purple-700';
       dom.btnToggleSync.classList.remove('hidden');
       dom.fileBoxB.classList.remove('hidden');
-
       dom.viewportA.classList.remove('w-full'); dom.viewportA.classList.add('w-1/2');
       dom.viewportB.classList.remove('hidden'); dom.viewportB.classList.add('w-1/2');
-
       appState.stageA.handleResize();
       appState.stageB.handleResize();
-
-      if (dom.fileSelectorB.value && !appState.compB) {
-        loadPdbFileB(dom.fileSelectorB.value);
-      } else {
-        setTimeout(syncCameraBToA, 50);
-      }
+      if (dom.fileSelectorB.value && !appState.compB) loadPdbFileB(dom.fileSelectorB.value);
+      else setTimeout(syncCameraBToA, 50);
     }
 
     function disableSplitMode() {
@@ -1513,10 +1287,8 @@
       dom.splitStatus.className = 'font-bold text-slate-500';
       dom.btnToggleSync.classList.add('hidden');
       dom.fileBoxB.classList.add('hidden');
-
       dom.viewportB.classList.add('hidden'); dom.viewportB.classList.remove('w-1/2');
       dom.viewportA.classList.remove('w-1/2'); dom.viewportA.classList.add('w-full');
-
       appState.stageA.handleResize();
     }
 
@@ -1583,15 +1355,12 @@
     function initEvents() {
       dom.fileSelectorA.addEventListener('change', e => loadPdbFileA(e.target.value));
       dom.fileSelectorB.addEventListener('change', e => loadPdbFileB(e.target.value));
-
       dom.btnPlay.addEventListener('click', togglePlay);
       dom.btnPrevFrame.addEventListener('click', () => { pausePlayback(); stepFrame(-1); });
       dom.btnNextFrame.addEventListener('click', () => { pausePlayback(); stepFrame(1); });
       dom.btnFirstFrame.addEventListener('click', () => { pausePlayback(); setFrame(0); });
       dom.btnLastFrame.addEventListener('click', () => { pausePlayback(); setFrame(appState.totalFramesA - 1); });
-
       dom.slider.addEventListener('input', e => { pausePlayback(); setFrame(parseInt(e.target.value, 10)); });
-
       dom.btnToggleSplit.addEventListener('click', () => appState.isSplitMode ? disableSplitMode() : enableSplitMode());
       dom.btnToggleSync.addEventListener('click', () => {
         appState.syncCamera = !appState.syncCamera;
@@ -1599,7 +1368,6 @@
         dom.syncStatus.className = appState.syncCamera ? 'font-bold text-emerald-700' : 'font-bold text-slate-400';
         if (appState.syncCamera) syncCameraBToA();
       });
-
       dom.btnTogglePlanes.addEventListener('click', () => {
         appState.showPlanes = !appState.showPlanes;
         dom.planesStatus.textContent = appState.showPlanes ? 'ON' : 'OFF';
@@ -1607,7 +1375,67 @@
         renderBaseStepPlanes(appState.stageA, appState.compA, true);
         if (appState.compB) renderBaseStepPlanes(appState.stageB, appState.compB, false);
       });
-
       dom.btnToggleGhost.addEventListener('click', () => {
         appState.showGhost = !appState.showGhost;
-        dom.ghost
+        dom.ghostStatus.textContent = appState.showGhost ? 'ON' : 'OFF';
+        dom.ghostStatus.className = appState.showGhost ? 'font-bold text-indigo-700' : 'font-bold text-slate-400';
+        renderGhostOverlay(appState.stageA, true);
+        if (appState.compB) renderGhostOverlay(appState.stageB, false);
+      });
+      dom.btnToggleInterpolate.addEventListener('click', () => {
+        appState.interpolateOn = !appState.interpolateOn;
+        dom.interpolateStatus.textContent = appState.interpolateOn ? 'ON' : 'OFF';
+        dom.interpolateStatus.className = appState.interpolateOn ? 'font-bold text-emerald-700' : 'font-bold text-slate-400';
+        configureAndSyncPlayers();
+      });
+      dom.btnSpeed.addEventListener('click', () => {
+        const speeds = [5, 10, 15, 25];
+        appState.fps = speeds[(speeds.indexOf(appState.fps) + 1) % speeds.length];
+        appState.interpolateStep = appState.fps >= 15 ? 2 : 5;
+        dom.activeSpeedTag.textContent = `${appState.fps} FPS`;
+        if (appState.isPlaying) startPlayback();
+        else configureAndSyncPlayers();
+      });
+      dom.btnLoopMode.addEventListener('click', () => {
+        if (appState.loopMode === 'loop') { appState.loopMode = 'rock'; dom.loopLabel.textContent = '往返'; }
+        else if (appState.loopMode === 'rock') { appState.loopMode = 'once'; dom.loopLabel.textContent = '單次'; }
+        else { appState.loopMode = 'loop'; dom.loopLabel.textContent = '循環'; }
+        configureAndSyncPlayers();
+      });
+      dom.btnResetView.addEventListener('click', () => {
+        if (appState.focusTarget !== 'overview') {
+          toggleInterfaceFocus();
+        } else {
+          if (appState.compA) appState.compA.autoView(350);
+          setTimeout(syncCameraBToA, 370);
+        }
+      });
+      dom.btnFocusInterface.addEventListener('click', toggleInterfaceFocus);
+      window.addEventListener('keydown', e => {
+        if (['INPUT', 'SELECT'].includes(e.target.tagName)) return;
+        if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
+        else if (e.code === 'ArrowRight') dom.btnNextFrame.click();
+        else if (e.code === 'ArrowLeft') dom.btnPrevFrame.click();
+        else if (e.key === 'r' || e.key === 'R') dom.btnResetView.click();
+      });
+    }
+
+    window.addEventListener('load', () => {
+      registerCustomColorSchemes();
+      const stageConfig = {
+        backgroundColor: '#ffffff', cameraType: 'perspective',
+        ambientColor: 0xffffff, ambientIntensity: 0.60,
+        lightColor: 0xffffff, lightIntensity: 0.90,
+        clipNear: 0, clipFar: 100, fogNear: 100, fogFar: 100,
+        sampleLevel: 0, impostor: false
+      };
+      appState.stageA = new NGL.Stage('viewport-a', stageConfig);
+      appState.stageB = new NGL.Stage('viewport-b', stageConfig);
+      initCameraSync();
+      window.addEventListener('resize', () => { appState.stageA.handleResize(); appState.stageB.handleResize(); });
+      initEvents();
+      scanFolderFiles();
+    });
+  </script>
+</body>
+</html>
