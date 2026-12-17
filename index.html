@@ -249,6 +249,14 @@
     const FRAMES_PER_REPLICA = 250;
     const SIX_RING_ATOMS = ['N1', 'C2', 'N3', 'C4', 'C5', 'C6'];
 
+    const ATOM_ELEMENT_COLORS = {
+      'C': [0.58, 0.62, 0.68],
+      'N': [0.18, 0.38, 0.90],
+      'O': [0.88, 0.16, 0.16],
+      'P': [0.95, 0.52, 0.08],
+      'S': [0.85, 0.75, 0.15]
+    };
+
     const appState = {
       stageA: null, stageB: null,
       compA: null, trajCompA: null, trajectoryA: null, totalFramesA: 1, currentFrameA: 0,
@@ -258,10 +266,10 @@
       interpolateOn: true, interpolateStep: 3, focusTarget: 'overview',
       showPlanes: true, showGhost: false,
       deltaOffsetA: 0, actualKResnoInPdbA: null, actualDGResnoInPdbA: null, actualB81ResnoInPdbA: null,
-      b81ResnameA: 'B81', focusAtomIndicesA: [], compStepResnosA: null,
+      b81ResnameA: 'B81', focusAtomIndicesA: [], focusStickBondsA: [], compStepResnosA: null,
       currentDistance: 2.8, currentStepAngleA: 0, ghostCacheA: [], biiStatsA: null,
       deltaOffsetB: 0, actualKResnoInPdbB: null, actualDGResnoInPdbB: null, actualB81ResnoInPdbB: null,
-      b81ResnameB: 'B81', focusAtomIndicesB: [], compStepResnosB: null,
+      b81ResnameB: 'B81', focusAtomIndicesB: [], focusStickBondsB: [], compStepResnosB: null,
       currentDistanceB: 2.8, currentStepAngleB: 0, ghostCacheB: [], biiStatsB: null,
       dnaRungStubsA: [], dnaRungStubsB: [], ssSchemeIds: null
     };
@@ -483,6 +491,34 @@
       return true;
     }
 
+    function getElementFromAtomName(aname) {
+      const clean = (aname || '').trim().toUpperCase().replace(/^[0-9]+/, '');
+      const ch = clean.charAt(0);
+      return ATOM_ELEMENT_COLORS[ch] ? ch : 'C';
+    }
+
+    function buildResidueHeavyStickBonds(structure, resObj) {
+      if (!resObj || !resObj.heavyAtomList || resObj.heavyAtomList.length === 0) return [];
+      const atoms = resObj.heavyAtomList.map(item => {
+        const ap = structure.getAtomProxy(item.index);
+        return { index: item.index, elem: item.elem, pos: [ap.x, ap.y, ap.z] };
+      });
+      const bonds = [];
+      for (let i = 0; i < atoms.length; i++) {
+        for (let j = i + 1; j < atoms.length; j++) {
+          const d = Math.hypot(
+            atoms[i].pos[0] - atoms[j].pos[0],
+            atoms[i].pos[1] - atoms[j].pos[1],
+            atoms[i].pos[2] - atoms[j].pos[2]
+          );
+          if (d > 0.4 && d < 1.85) {
+            bonds.push({ i: atoms[i].index, j: atoms[j].index, elemI: atoms[i].elem, elemJ: atoms[j].elem });
+          }
+        }
+      }
+      return bonds;
+    }
+
     function analyzeStructureCommon(structure) {
       const nucleicResList = [];
       const protResList = [];
@@ -495,10 +531,13 @@
           const isDna = r.isNucleic() || /^(D[ATCG][35]?|[ATCG][35]?)$/.test(rn);
           if (isDna) {
             let backboneAtom = null, baseRing = null;
-            const ringIndices = {}, bbIndices = {}, heavyAtomIndices = [];
+            const ringIndices = {}, bbIndices = {}, heavyAtomIndices = [], heavyAtomList = [];
             r.eachAtom(a => {
               const aname = a.atomname.trim();
-              if (isHeavyAtomName(aname)) heavyAtomIndices.push(a.index);
+              if (isHeavyAtomName(aname)) {
+                heavyAtomIndices.push(a.index);
+                heavyAtomList.push({ index: a.index, aname, elem: getElementFromAtomName(aname) });
+              }
               if (aname === "P") backboneAtom = a.index;
               if (!backboneAtom && (aname === "C4'" || aname === "C3'" || aname === "C1'")) backboneAtom = a.index;
               if (SIX_RING_ATOMS.includes(aname)) {
@@ -511,7 +550,7 @@
             if (!baseRing) baseRing = backboneAtom;
             nucleicResList.push({
               c1Index: backboneAtom, ringIndex: baseRing, ringIndices, bbIndices,
-              heavyAtomIndices, resname: rn, resno: r.resno, chainname: r.chainname
+              heavyAtomIndices, heavyAtomList, resname: rn, resno: r.resno, chainname: r.chainname
             });
           }
         }
@@ -537,24 +576,45 @@
       const name81 = found81 ? `${found81.resname.replace(/[35]$/, '')}${found81.resno}` : `B${res81}`;
 
       const focusAtomIndices = [];
-      if (found81 && found81.heavyAtomIndices) focusAtomIndices.push(...found81.heavyAtomIndices);
-      if (found82 && found82.heavyAtomIndices) focusAtomIndices.push(...found82.heavyAtomIndices);
+      const focusStickBonds = [];
+      if (found81) {
+        focusAtomIndices.push(...found81.heavyAtomIndices);
+        focusStickBonds.push(...buildResidueHeavyStickBonds(structure, found81));
+      }
+      if (found82) {
+        focusAtomIndices.push(...found82.heavyAtomIndices);
+        focusStickBonds.push(...buildResidueHeavyStickBonds(structure, found82));
+      }
 
+      // 精準尋找互補股 -1'/0'（先從空間最近且序列距離 >= 4 的互補鏈尋找，放寬距離閾值至 12 Å 避免抓不到）
       let compStepResnos = null;
       if (found82 && found82.ringIndex !== null) {
         const a0 = structure.getAtomProxy(found82.ringIndex);
         let bestPartner0 = null, minD0 = Infinity;
         nucleicResList.forEach(cand => {
-          if (Math.abs(cand.resno - res82) <= 2) return;
+          if (Math.abs(cand.resno - res82) <= 3) return;
           if (cand.ringIndex !== null) {
             const ac = structure.getAtomProxy(cand.ringIndex);
             const d = Math.hypot(a0.x - ac.x, a0.y - ac.y, a0.z - ac.z);
-            if (d < minD0 && d < 6.5) { minD0 = d; bestPartner0 = cand; }
+            if (d < minD0 && d < 12.0) { minD0 = d; bestPartner0 = cand; }
           }
         });
         if (bestPartner0) {
-          const partnerMinus1 = nucleicResList.find(d => d.resno === bestPartner0.resno + 1) || nucleicResList.find(d => d.resno === bestPartner0.resno - 1);
-          if (partnerMinus1) compStepResnos = { res0Prime: bestPartner0, resM1Prime: partnerMinus1 };
+          // 找與 -1 位置 (found81) 配對的相鄰殘基（resno + 1 或 resno - 1 中離 found81 較近者）
+          const candNext = nucleicResList.find(d => d.resno === bestPartner0.resno + 1);
+          const candPrev = nucleicResList.find(d => d.resno === bestPartner0.resno - 1);
+          let partnerMinus1 = candNext || candPrev;
+          if (candNext && candPrev && found81 && found81.ringIndex !== null) {
+            const a81 = structure.getAtomProxy(found81.ringIndex);
+            const pNextA = structure.getAtomProxy(candNext.ringIndex);
+            const pPrevA = structure.getAtomProxy(candPrev.ringIndex);
+            const dNext = Math.hypot(a81.x - pNextA.x, a81.y - pNextA.y, a81.z - pNextA.z);
+            const dPrev = Math.hypot(a81.x - pPrevA.x, a81.y - pPrevA.y, a81.z - pPrevA.z);
+            partnerMinus1 = dNext <= dPrev ? candNext : candPrev;
+          }
+          if (partnerMinus1) {
+            compStepResnos = { res0Prime: bestPartner0, resM1Prime: partnerMinus1 };
+          }
         }
       }
 
@@ -564,34 +624,34 @@
 
       return {
         deltaOffset, actualKResno, actualDGResno: res82, actualB81Resno: res81, b81Resname: name81,
-        focusAtomIndices, resObj82: found82, resObj81: found81, compStepResnos, rungs
+        focusAtomIndices, focusStickBonds, resObj82: found82, resObj81: found81, compStepResnos, rungs
       };
     }
 
     function precomputeTrajectoryAnalytics(comp, trajectory, info) {
-      if (!comp || !trajectory || !trajectory.frames || trajectory.frames.length === 0) return null;
-      const frames = trajectory.frames;
+      if (!comp || !trajectory) return null;
+      const frames = (trajectory.frames && trajectory.frames.length > 0) ? trajectory.frames : null;
       const r81 = info.resObj81, r82 = info.resObj82;
       if (!r81 || !r82) return null;
 
       const ringIdx81 = SIX_RING_ATOMS.map(an => r81.ringIndices[an]).filter(x => x !== undefined);
       const ringIdx82 = SIX_RING_ATOMS.map(an => r82.ringIndices[an]).filter(x => x !== undefined);
-      if (ringIdx81.length < 6 || ringIdx82.length < 6) return null;
 
-      const ghostCount = Math.min(15, frames.length);
-      const ghostStep = Math.max(1, Math.floor(frames.length / ghostCount));
       const ghostList = [];
-
-      for (let f = 0; f < frames.length; f += ghostStep) {
-        const coords = frames[f];
-        if (!coords) continue;
-        const pts81 = ringIdx81.map(idx => [coords[idx * 3], coords[idx * 3 + 1], coords[idx * 3 + 2]]);
-        const pts82 = ringIdx82.map(idx => [coords[idx * 3], coords[idx * 3 + 1], coords[idx * 3 + 2]]);
-        const p81 = fitRingPlane(pts81);
-        const p82 = fitRingPlane(pts82);
-        if (p81 && p82) {
-          if (vecDot(p81.normal, p82.normal) < 0) p81.normal = vecScale(p81.normal, -1);
-          ghostList.push({ center: p81.center, normal: p81.normal, ringPts: pts81 });
+      if (frames && ringIdx81.length >= 6 && ringIdx82.length >= 6) {
+        const ghostCount = Math.min(15, frames.length);
+        const ghostStep = Math.max(1, Math.floor(frames.length / ghostCount));
+        for (let f = 0; f < frames.length; f += ghostStep) {
+          const coords = frames[f];
+          if (!coords) continue;
+          const pts81 = ringIdx81.map(idx => [coords[idx * 3], coords[idx * 3 + 1], coords[idx * 3 + 2]]);
+          const pts82 = ringIdx82.map(idx => [coords[idx * 3], coords[idx * 3 + 1], coords[idx * 3 + 2]]);
+          const p81 = fitRingPlane(pts81);
+          const p82 = fitRingPlane(pts82);
+          if (p81 && p82) {
+            if (vecDot(p81.normal, p82.normal) < 0) p81.normal = vecScale(p81.normal, -1);
+            ghostList.push({ center: p81.center, normal: p81.normal, ringPts: pts81 });
+          }
         }
       }
 
@@ -605,20 +665,30 @@
 
         if ([c4p, c3p, o3p, pNext, o5pNext].every(x => x !== undefined)) {
           let biiCount = 0, flips = 0, prevIsBII = null, validFrames = 0;
-          for (let f = 0; f < frames.length; f++) {
-            const c = frames[f];
-            if (!c) continue;
-            const getP = (i) => [c[i * 3], c[i * 3 + 1], c[i * 3 + 2]];
-            const eps = calculateDihedral(getP(c4p), getP(c3p), getP(o3p), getP(pNext));
-            const zeta = calculateDihedral(getP(c3p), getP(o3p), getP(pNext), getP(o5pNext));
-            let diff = eps - zeta;
+          if (frames) {
+            for (let f = 0; f < frames.length; f++) {
+              const c = frames[f];
+              if (!c) continue;
+              const getP = (i) => [c[i * 3], c[i * 3 + 1], c[i * 3 + 2]];
+              const eps = calculateDihedral(getP(c4p), getP(c3p), getP(o3p), getP(pNext));
+              const zeta = calculateDihedral(getP(c3p), getP(o3p), getP(pNext), getP(o5pNext));
+              let diff = eps - zeta;
+              while (diff > 180) diff -= 360;
+              while (diff < -180) diff += 360;
+              const isBII = diff > 0;
+              if (isBII) biiCount++;
+              if (prevIsBII !== null && prevIsBII !== isBII) flips++;
+              prevIsBII = isBII;
+              validFrames++;
+            }
+          } else {
+            const st = comp.structure;
+            const getP = (i) => { const a = st.getAtomProxy(i); return [a.x, a.y, a.z]; };
+            let diff = calculateDihedral(getP(c4p), getP(c3p), getP(o3p), getP(pNext)) - calculateDihedral(getP(c3p), getP(o3p), getP(pNext), getP(o5pNext));
             while (diff > 180) diff -= 360;
             while (diff < -180) diff += 360;
-            const isBII = diff > 0;
-            if (isBII) biiCount++;
-            if (prevIsBII !== null && prevIsBII !== isBII) flips++;
-            prevIsBII = isBII;
-            validFrames++;
+            biiCount = diff > 0 ? 1 : 0;
+            validFrames = 1;
           }
           if (validFrames > 0) biiStats = { occPct: (biiCount / validFrames) * 100, flips, indices: { c4p, c3p, o3p, pNext, o5pNext } };
         }
@@ -691,6 +761,7 @@
       shapeComp.addRepresentation("buffer", { opacity: 0.28 });
     }
 
+    // 使用 NGL.Shape 動態繪製 -1 與 0 兩個 DNA 鹼基的鍵結（每幀徹底清除重建，絕無 NGL licorice 端點球殘留）
     function renderFocusOverlay(stage, comp, isPanelA, bondLine) {
       const shapeName = isPanelA ? "focus_overlay_a" : "focus_overlay_b";
       purgeShapeComponentsByName(stage, [shapeName]);
@@ -701,7 +772,31 @@
       const dgResno = isPanelA ? appState.actualDGResnoInPdbA : appState.actualDGResnoInPdbB;
       const b81Resno = isPanelA ? appState.actualB81ResnoInPdbA : appState.actualB81ResnoInPdbB;
       const b81Name = isPanelA ? appState.b81ResnameA : appState.b81ResnameB;
+      const stickBonds = isPanelA ? appState.focusStickBondsA : appState.focusStickBondsB;
+      const atomIndices = isPanelA ? appState.focusAtomIndicesA : appState.focusAtomIndicesB;
 
+      // 1. 畫出 -1 與 0 兩個位置 DNA 重原子的雙色半鍵與接合球
+      const stickRadius = 0.19;
+      stickBonds.forEach(b => {
+        const a1 = st.getAtomProxy(b.i);
+        const a2 = st.getAtomProxy(b.j);
+        const p1 = [a1.x, a1.y, a1.z];
+        const p2 = [a2.x, a2.y, a2.z];
+        const mid = [(p1[0] + p2[0]) * 0.5, (p1[1] + p2[1]) * 0.5, (p1[2] + p2[2]) * 0.5];
+        const col1 = ATOM_ELEMENT_COLORS[b.elemI] || ATOM_ELEMENT_COLORS['C'];
+        const col2 = ATOM_ELEMENT_COLORS[b.elemJ] || ATOM_ELEMENT_COLORS['C'];
+        shape.addCylinder(p1, mid, col1, stickRadius);
+        shape.addCylinder(mid, p2, col2, stickRadius);
+      });
+
+      atomIndices.forEach(idx => {
+        const ap = st.getAtomProxy(idx);
+        const elem = getElementFromAtomName(ap.atomname);
+        const col = ATOM_ELEMENT_COLORS[elem] || ATOM_ELEMENT_COLORS['C'];
+        shape.addSphere([ap.x, ap.y, ap.z], col, stickRadius);
+      });
+
+      // 2. 標籤與氫鍵距離
       let posDG = null, posB81 = null;
       st.eachResidue(r => {
         if (r.resno === dgResno && !r.isProtein()) {
@@ -875,20 +970,6 @@
         sele: 'nucleic and not protein and (_C or _N or _O or _P)',
         color: '#7dd3fc', radiusType: 'size', radiusSize: 0.55, opacity: bgOpacity
       });
-
-      if (isFocus) {
-        const idxList = isPanelA ? appState.focusAtomIndicesA : appState.focusAtomIndicesB;
-        if (idxList && idxList.length > 0) {
-          comp.addRepresentation('licorice', {
-            sele: `@${idxList.join(',')}`,
-            colorScheme: 'element',
-            radius: 0.22,
-            multipleBond: 'off',
-            opacity: 1.0,
-            disableImpostor: true
-          });
-        }
-      }
 
       comp.addRepresentation('spacefill', {
         sele: '_ZN or :ZN or [ZN] or zinc',
@@ -1155,6 +1236,7 @@
         appState.actualB81ResnoInPdbA = info.actualB81Resno;
         appState.b81ResnameA = info.b81Resname;
         appState.focusAtomIndicesA = info.focusAtomIndices;
+        appState.focusStickBondsA = info.focusStickBonds;
         appState.compStepResnosA = info.compStepResnos;
         appState.dnaRungStubsA = info.rungs;
 
@@ -1231,6 +1313,7 @@
         appState.actualB81ResnoInPdbB = info.actualB81Resno;
         appState.b81ResnameB = info.b81Resname;
         appState.focusAtomIndicesB = info.focusAtomIndices;
+        appState.focusStickBondsB = info.focusStickBonds;
         appState.compStepResnosB = info.compStepResnos;
         appState.dnaRungStubsB = info.rungs;
 
