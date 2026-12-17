@@ -122,7 +122,7 @@
         </div>
         <div class="flex items-baseline justify-between text-[9px] font-mono text-slate-600">
           <span>本軌跡全幀實測均值:</span>
-          <strong id="hud-angle-traj-mean" class="text-slate-800">-- °</strong>
+          <strong id="hud-angle-traj-mean" class="text-slate-800">計算中...</strong>
         </div>
         <div class="w-full bg-slate-200 h-1.5 rounded-full overflow-hidden flex relative">
           <div id="hud-angle-bar" class="h-full bg-orange-500 transition-all duration-150" style="width: 30%;"></div>
@@ -336,23 +336,51 @@
       hudBiiFlips: document.getElementById('hud-bii-flips')
     };
 
-    // 透過 NGL 標準 getFrame(idx, cb) 同步萃取所有幀座標陣列，解決 trajectory.frames 結構差異
-    function extractAllFrameCoords(trajectory) {
+    // 非同步讀取 NGL Trajectory 所有幀座標，解決 getFrame 在大檔時以非同步 callback 回傳的問題
+    async function extractAllFrameCoordsAsync(trajectory) {
       if (!trajectory) return [];
       const count = trajectory.frameCount || 0;
       const list = [];
       for (let f = 0; f < count; f++) {
-        let frameCoords = null;
-        try {
-          trajectory.getFrame(f, (coords) => { frameCoords = coords; });
-        } catch (e) {}
-        if (!frameCoords && trajectory.frames) {
-          if (Array.isArray(trajectory.frames)) frameCoords = trajectory.frames[f];
-          else if (trajectory.frames.coordinates) frameCoords = trajectory.frames.coordinates[f];
-        }
-        if (frameCoords) list.push(frameCoords);
+        const coords = await new Promise((resolve) => {
+          let resolved = false;
+          const timer = setTimeout(() => { if (!resolved) { resolved = true; resolve(null); } }, 500);
+          try {
+            trajectory.getFrame(f, (c) => {
+              if (!resolved) {
+                resolved = true;
+                clearTimeout(timer);
+                resolve(c);
+              }
+            });
+          } catch (e) {
+            if (!resolved) {
+              resolved = true;
+              clearTimeout(timer);
+              resolve(null);
+            }
+          }
+        });
+        if (coords) list.push(coords);
       }
       return list;
+    }
+
+    function addDashedCylinder(shape, p1, p2, color, radius = 0.055, dashLen = 0.22, gapLen = 0.16) {
+      const dx = p2[0] - p1[0], dy = p2[1] - p1[1], dz = p2[2] - p1[2];
+      const totalLen = Math.hypot(dx, dy, dz);
+      if (totalLen < 1e-4) return;
+      const ux = dx / totalLen, uy = dy / totalLen, uz = dz / totalLen;
+      const step = dashLen + gapLen;
+      for (let d = 0; d < totalLen; d += step) {
+        const end = Math.min(d + dashLen, totalLen);
+        shape.addCylinder(
+          [p1[0] + ux * d, p1[1] + uy * d, p1[2] + uz * d],
+          [p1[0] + ux * end, p1[1] + uy * end, p1[2] + uz * end],
+          color,
+          radius
+        );
+      }
     }
 
     function purgeShapeComponentsByName(stage, nameList) {
@@ -593,8 +621,7 @@
       return ATOM_ELEMENT_COLORS[ch] ? ch : 'C';
     }
 
-    // 合併相鄰兩個殘基的重原子一起計算共價鍵，包含跨殘基的 O3'–P 磷酸二酯鍵
-    function buildCombinedHeavyStickBonds(structure, resList) {
+    function buildStickBondsForGroup(structure, resList) {
       const combined = [];
       resList.forEach(resObj => {
         if (resObj && resObj.heavyAtomList) {
@@ -627,7 +654,18 @@
       structure.eachResidue(r => {
         const rn = (r.resname || '').trim().toUpperCase();
         if (r.isProtein()) {
-          protResList.push({ resno: r.resno, code: AA_MAP[rn] || 'X', resname: rn });
+          const heavyAtomIndices = [], heavyAtomList = [];
+          r.eachAtom(a => {
+            const aname = a.atomname.trim();
+            if (isHeavyAtomName(aname)) {
+              heavyAtomIndices.push(a.index);
+              heavyAtomList.push({ index: a.index, aname, elem: getElementFromAtomName(aname) });
+            }
+          });
+          protResList.push({
+            resno: r.resno, code: AA_MAP[rn] || 'X', resname: rn,
+            heavyAtomIndices, heavyAtomList
+          });
         } else {
           const isDna = r.isNucleic() || /^(D[ATCG][35]?|[ATCG][35]?)$/.test(rn);
           if (isDna) {
@@ -668,19 +706,25 @@
       }
 
       const actualKResno = STANDARD_TARGET_K - deltaOffset;
+      const foundK114 = protResList.find(r => r.resno === actualKResno);
+
       const found82 = nucleicResList.find(d => d.resno === STANDARD_TARGET_DG) || nucleicResList[0];
       const res82 = found82 ? found82.resno : STANDARD_TARGET_DG;
       const found81 = nucleicResList.find(d => d.resno === STANDARD_TARGET_B81 && (!found82 || d.chainname === found82.chainname))
         || nucleicResList.find(d => d.resno === STANDARD_TARGET_B81)
         || nucleicResList.find(d => d.resno === res82 - 1);
       const res81 = found81 ? found81.resno : STANDARD_TARGET_B81;
-      // 只顯示鹼基名稱（如 DA / DT / DC / DG），不加數字編號
       const name81 = found81 ? found81.resname.replace(/[35]$/, '') : 'DA';
 
       const focusAtomIndices = [];
       if (found81) focusAtomIndices.push(...found81.heavyAtomIndices);
       if (found82) focusAtomIndices.push(...found82.heavyAtomIndices);
-      const focusStickBonds = buildCombinedHeavyStickBonds(structure, [found81, found82]);
+      if (foundK114) focusAtomIndices.push(...foundK114.heavyAtomIndices);
+
+      const focusStickBonds = [
+        ...buildStickBondsForGroup(structure, [found81, found82]),
+        ...buildStickBondsForGroup(structure, [foundK114])
+      ];
 
       let compStepResnos = null;
       if (found82 && found82.ringIndex !== null) {
@@ -722,9 +766,9 @@
       };
     }
 
-    function precomputeTrajectoryAnalytics(comp, trajectory, info) {
+    async function precomputeTrajectoryAnalyticsAsync(comp, trajectory, info) {
       if (!comp || !trajectory) return null;
-      const frames = extractAllFrameCoords(trajectory);
+      const frames = await extractAllFrameCoordsAsync(trajectory);
       const r81 = info.resObj81, r82 = info.resObj82;
       if (!r81 || !r82) return null;
 
@@ -796,7 +840,7 @@
           if (validFrames > 0) biiStats = { occPct: (biiCount / validFrames) * 100, flips, indices: { c4p, c3p, o3p, pNext, o5pNext } };
         }
       }
-      return { ghostList, biiStats, meanStepAngle };
+      return { ghostList, biiStats, meanStepAngle, frames };
     }
 
     function renderBaseStepPlanes(stage, comp, isPanelA) {
@@ -873,6 +917,7 @@
       const shape = new NGL.Shape(shapeName);
       const dgResno = isPanelA ? appState.actualDGResnoInPdbA : appState.actualDGResnoInPdbB;
       const b81Resno = isPanelA ? appState.actualB81ResnoInPdbA : appState.actualB81ResnoInPdbB;
+      const kResno = isPanelA ? appState.actualKResnoInPdbA : appState.actualKResnoInPdbB;
       const b81Name = isPanelA ? appState.b81ResnameA : appState.b81ResnameB;
       const stickBonds = isPanelA ? appState.focusStickBondsA : appState.focusStickBondsB;
       const atomIndices = isPanelA ? appState.focusAtomIndicesA : appState.focusAtomIndicesB;
@@ -897,7 +942,7 @@
         shape.addSphere([ap.x, ap.y, ap.z], col, stickRadius);
       });
 
-      let posDG = null, posB81 = null;
+      let posDG = null, posB81 = null, posK114 = null;
       st.eachResidue(r => {
         if (r.resno === dgResno && !r.isProtein()) {
           r.eachAtom(a => { if (a.atomname.trim() === 'O6') posDG = [a.x, a.y + 0.9, a.z]; });
@@ -905,13 +950,18 @@
         if (r.resno === b81Resno && !r.isProtein()) {
           r.eachAtom(a => { if (!posB81 && ['N7', 'O6', 'N6', 'O4', 'N4', 'C5'].includes(a.atomname.trim())) posB81 = [a.x, a.y + 0.9, a.z]; });
         }
+        if (r.resno === kResno && (r.isProtein() || (r.resname || '').trim().toUpperCase() === 'LYS')) {
+          r.eachAtom(a => { if (a.atomname.trim() === 'CE') posK114 = [a.x, a.y + 0.8, a.z]; });
+        }
       });
 
       if (posDG) shape.addText(posDG, [0.02, 0.47, 0.34], 1.45, `0: DG`);
       if (posB81) shape.addText(posB81, [0.85, 0.33, 0.02], 1.45, `-1: ${b81Name}`);
+      if (posK114) shape.addText(posK114, [0.12, 0.35, 0.82], 1.40, `K114`);
+
       if (bondLine) {
         const mid = [(bondLine.p1[0] + bondLine.p2[0]) * 0.5, (bondLine.p1[1] + bondLine.p2[1]) * 0.5 + 0.35, (bondLine.p1[2] + bondLine.p2[2]) * 0.5];
-        shape.addCylinder(bondLine.p1, bondLine.p2, [0.09, 0.64, 0.29], 0.055);
+        addDashedCylinder(shape, bondLine.p1, bondLine.p2, [0.09, 0.64, 0.29], 0.055, 0.22, 0.16);
         shape.addText(mid, [0.02, 0.37, 0.27], 1.25, `${bondLine.dist.toFixed(2)} A`);
       }
 
@@ -1150,7 +1200,7 @@
       pt[2] = R[2][0]*dx + R[2][1]*dy + R[2][2]*dz + cp[2];
     }
 
-    function superimposeTrajectoryBToA() {
+    function superimposeTrajectoryBToA(framesB) {
       if (!appState.compA || !appState.compB) return;
       const sA = appState.compA.structure, sB = appState.compB.structure;
       const mapA = new Map(), mapB = new Map();
@@ -1183,9 +1233,9 @@
           sB.atomStore.z[i] = R[2][0] * dx + R[2][1] * dy + R[2][2] * dz + cp[2];
         }
       }
-      const framesB = extractAllFrameCoords(appState.trajectoryB);
-      framesB.forEach(frameCoords => transformCoordsArray(frameCoords));
-
+      if (framesB && framesB.length > 0) {
+        framesB.forEach(frameCoords => transformCoordsArray(frameCoords));
+      }
       if (appState.ghostCacheB) {
         appState.ghostCacheB.forEach(item => {
           transformCoordsArrayFlatten(item.center, R, cp, cq);
@@ -1318,6 +1368,7 @@
       const labelName = displayName || (typeof source === 'string' ? source : source.name);
       showLoading(`載入並分析 Panel A: ${labelName}`);
       dom.bottomTimeline.classList.add('hidden');
+      dom.hudAngleTrajMean.textContent = '計算中...';
       try {
         appState.stageA.removeAllComponents();
         const comp = await appState.stageA.loadFile(source, { defaultRepresentation: false, asTrajectory: true });
@@ -1346,17 +1397,7 @@
         appState.trajCompA = trajComp;
         appState.trajectoryA = trajectory;
 
-        const setupFramesA = (count) => {
-          const analytics = precomputeTrajectoryAnalytics(comp, trajectory, info);
-          if (analytics) {
-            appState.ghostCacheA = analytics.ghostList;
-            appState.biiStatsA = analytics.biiStats;
-            dom.hudAngleTrajMean.textContent = analytics.meanStepAngle !== null ? `${analytics.meanStepAngle.toFixed(2)} °` : '-- °';
-            if (analytics.biiStats) {
-              dom.hudBiiOcc.textContent = `${analytics.biiStats.occPct.toFixed(1)} %`;
-              dom.hudBiiFlips.textContent = `${analytics.biiStats.flips} 次`;
-            }
-          }
+        const setupFramesA = async (count) => {
           applyRepresentations(true);
           if (count > 1) {
             appState.totalFramesA = count;
@@ -1371,6 +1412,19 @@
             appState.totalFramesA = 1;
             dom.bottomTimeline.classList.add('hidden');
           }
+
+          const analytics = await precomputeTrajectoryAnalyticsAsync(comp, trajectory, info);
+          if (analytics) {
+            appState.ghostCacheA = analytics.ghostList;
+            appState.biiStatsA = analytics.biiStats;
+            dom.hudAngleTrajMean.textContent = analytics.meanStepAngle !== null ? `${analytics.meanStepAngle.toFixed(2)} °` : '-- °';
+            if (analytics.biiStats) {
+              dom.hudBiiOcc.textContent = `${analytics.biiStats.occPct.toFixed(1)} %`;
+              dom.hudBiiFlips.textContent = `${analytics.biiStats.flips} 次`;
+            }
+            if (appState.showGhost) renderGhostOverlay(appState.stageA, true);
+            updateDynamicInteractionsAndHUD(comp.structure, appState.compB ? appState.compB.structure : null);
+          }
         };
 
         trajectory.signals.frameChanged.add(frameIndex => {
@@ -1383,7 +1437,7 @@
         });
 
         trajectory.signals.countChanged.add(setupFramesA);
-        setupFramesA(trajectory.frameCount || 1);
+        await setupFramesA(trajectory.frameCount || 1);
 
         if (appState.focusTarget === 'overview') comp.autoView(350);
         else { const seleA = getFocusSelectionString(true); if (seleA) comp.autoView(seleA, 350); }
@@ -1424,14 +1478,16 @@
         appState.trajCompB = trajCompB;
         appState.trajectoryB = trajCompB.trajectory;
 
-        const setupFramesB = (count) => {
+        const setupFramesB = async (count) => {
           appState.totalFramesB = count || 1;
-          const analytics = precomputeTrajectoryAnalytics(comp, trajCompB.trajectory, info);
+          const analytics = await precomputeTrajectoryAnalyticsAsync(comp, trajCompB.trajectory, info);
           if (analytics) {
             appState.ghostCacheB = analytics.ghostList;
             appState.biiStatsB = analytics.biiStats;
+            superimposeTrajectoryBToA(analytics.frames);
+          } else {
+            superimposeTrajectoryBToA(null);
           }
-          superimposeTrajectoryBToA();
           applyRepresentations(false);
           syncCameraBToA();
           configureAndSyncPlayers();
@@ -1444,7 +1500,7 @@
         });
 
         trajCompB.trajectory.signals.countChanged.add(setupFramesB);
-        setupFramesB(trajCompB.trajectory.frameCount || 1);
+        await setupFramesB(trajCompB.trajectory.frameCount || 1);
       } catch (err) {
         console.error('結構 B 載入失敗:', err);
         alert('對比檔案 B 載入失敗。');
