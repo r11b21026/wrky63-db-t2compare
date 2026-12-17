@@ -122,7 +122,7 @@
         </div>
         <div class="flex items-baseline justify-between text-[9px] font-mono text-slate-600">
           <span>本軌跡全幀實測均值:</span>
-          <strong id="hud-angle-traj-mean" class="text-slate-800">計算中...</strong>
+          <strong id="hud-angle-traj-mean" class="text-slate-800">-- °</strong>
         </div>
         <div class="w-full bg-slate-200 h-1.5 rounded-full overflow-hidden flex relative">
           <div id="hud-angle-bar" class="h-full bg-orange-500 transition-all duration-150" style="width: 30%;"></div>
@@ -275,6 +275,7 @@
       deltaOffsetB: 0, actualKResnoInPdbB: null, actualDGResnoInPdbB: null, actualB81ResnoInPdbB: null,
       b81ResnameB: 'DA', focusAtomIndicesB: [], focusStickBondsB: [], compStepResnosB: null,
       currentDistanceB: 2.8, currentStepAngleB: 0, ghostCacheB: [], biiStatsB: null,
+      kabschParamsB: null,
       dnaRungStubsA: [], dnaRungStubsB: [], ssSchemeIds: null
     };
 
@@ -336,34 +337,56 @@
       hudBiiFlips: document.getElementById('hud-bii-flips')
     };
 
-    // 非同步讀取 NGL Trajectory 所有幀座標，解決 getFrame 在大檔時以非同步 callback 回傳的問題
-    async function extractAllFrameCoordsAsync(trajectory) {
-      if (!trajectory) return [];
-      const count = trajectory.frameCount || 0;
-      const list = [];
-      for (let f = 0; f < count; f++) {
-        const coords = await new Promise((resolve) => {
-          let resolved = false;
-          const timer = setTimeout(() => { if (!resolved) { resolved = true; resolve(null); } }, 500);
-          try {
-            trajectory.getFrame(f, (c) => {
-              if (!resolved) {
-                resolved = true;
-                clearTimeout(timer);
-                resolve(c);
-              }
-            });
-          } catch (e) {
-            if (!resolved) {
-              resolved = true;
-              clearTimeout(timer);
-              resolve(null);
-            }
-          }
-        });
-        if (coords) list.push(coords);
+    // 直接從原始 PDB / PDB.GZ 檔案解析所有 MODEL 的原子座標（Float32Array），完全不依賴 NGL 私有 getFrame
+    async function parseMultiModelPdbCoords(source) {
+      let text = '';
+      if (typeof source === 'string') {
+        const res = await fetch(source);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const buf = await res.arrayBuffer();
+        const bytes = new Uint8Array(buf);
+        // 偵測 Gzip magic bytes (0x1f, 0x8b)
+        if (bytes.length >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b && typeof DecompressionStream !== 'undefined') {
+          const ds = new DecompressionStream('gzip');
+          const stream = new Blob([buf]).stream().pipeThrough(ds);
+          text = await new Response(stream).text();
+        } else {
+          text = new TextDecoder('utf-8').decode(bytes);
+        }
+      } else if (source instanceof Blob) {
+        const buf = await source.arrayBuffer();
+        const bytes = new Uint8Array(buf);
+        if (bytes.length >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b && typeof DecompressionStream !== 'undefined') {
+          const ds = new DecompressionStream('gzip');
+          const stream = new Blob([buf]).stream().pipeThrough(ds);
+          text = await new Response(stream).text();
+        } else {
+          text = new TextDecoder('utf-8').decode(bytes);
+        }
       }
-      return list;
+
+      const frames = [];
+      let currCoords = [];
+      const lines = text.split(/\r?\n/);
+
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        if (line.startsWith('ATOM  ') || line.startsWith('HETATM')) {
+          const x = parseFloat(line.substring(30, 38));
+          const y = parseFloat(line.substring(38, 46));
+          const z = parseFloat(line.substring(46, 54));
+          currCoords.push(x, y, z);
+        } else if (line.startsWith('ENDMDL')) {
+          if (currCoords.length > 0) {
+            frames.push(new Float32Array(currCoords));
+            currCoords = [];
+          }
+        }
+      }
+      if (currCoords.length > 0) {
+        frames.push(new Float32Array(currCoords));
+      }
+      return frames;
     }
 
     function addDashedCylinder(shape, p1, p2, color, radius = 0.055, dashLen = 0.22, gapLen = 0.16) {
@@ -766,9 +789,8 @@
       };
     }
 
-    async function precomputeTrajectoryAnalyticsAsync(comp, trajectory, info) {
-      if (!comp || !trajectory) return null;
-      const frames = await extractAllFrameCoordsAsync(trajectory);
+    function computeAnalyticsFromRawFrames(rawFrames, comp, info) {
+      if (!rawFrames || rawFrames.length === 0) return null;
       const r81 = info.resObj81, r82 = info.resObj82;
       if (!r81 || !r82) return null;
 
@@ -778,14 +800,14 @@
       const ghostList = [];
       let meanStepAngle = null;
 
-      if (frames.length > 0 && ringIdx81.length >= 6 && ringIdx82.length >= 6) {
-        const ghostCount = Math.min(15, frames.length);
-        const ghostStep = Math.max(1, Math.floor(frames.length / ghostCount));
+      if (ringIdx81.length >= 6 && ringIdx82.length >= 6) {
+        const ghostCount = Math.min(15, rawFrames.length);
+        const ghostStep = Math.max(1, Math.floor(rawFrames.length / ghostCount));
         let angleSum = 0, angleCount = 0;
 
-        for (let f = 0; f < frames.length; f++) {
-          const coords = frames[f];
-          if (!coords) continue;
+        for (let f = 0; f < rawFrames.length; f++) {
+          const coords = rawFrames[f];
+          if (!coords || coords.length === 0) continue;
           const pts81 = ringIdx81.map(idx => [coords[idx * 3], coords[idx * 3 + 1], coords[idx * 3 + 2]]);
           const pts82 = ringIdx82.map(idx => [coords[idx * 3], coords[idx * 3 + 1], coords[idx * 3 + 2]]);
           const p81 = fitRingPlane(pts81);
@@ -812,35 +834,27 @@
 
         if ([c4p, c3p, o3p, pNext, o5pNext].every(x => x !== undefined)) {
           let biiCount = 0, flips = 0, prevIsBII = null, validFrames = 0;
-          if (frames.length > 0) {
-            for (let f = 0; f < frames.length; f++) {
-              const c = frames[f];
-              if (!c) continue;
-              const getP = (i) => [c[i * 3], c[i * 3 + 1], c[i * 3 + 2]];
-              const eps = calculateDihedral(getP(c4p), getP(c3p), getP(o3p), getP(pNext));
-              const zeta = calculateDihedral(getP(c3p), getP(o3p), getP(pNext), getP(o5pNext));
-              let diff = eps - zeta;
-              while (diff > 180) diff -= 360;
-              while (diff < -180) diff += 360;
-              const isBII = diff > 0;
-              if (isBII) biiCount++;
-              if (prevIsBII !== null && prevIsBII !== isBII) flips++;
-              prevIsBII = isBII;
-              validFrames++;
-            }
-          } else {
-            const st = comp.structure;
-            const getP = (i) => { const a = st.getAtomProxy(i); return [a.x, a.y, a.z]; };
-            let diff = calculateDihedral(getP(c4p), getP(c3p), getP(o3p), getP(pNext)) - calculateDihedral(getP(c3p), getP(o3p), getP(pNext), getP(o5pNext));
+          for (let f = 0; f < rawFrames.length; f++) {
+            const c = rawFrames[f];
+            if (!c || c.length === 0) continue;
+            const getP = (i) => [c[i * 3], c[i * 3 + 1], c[i * 3 + 2]];
+            const eps = calculateDihedral(getP(c4p), getP(c3p), getP(o3p), getP(pNext));
+            const zeta = calculateDihedral(getP(c3p), getP(o3p), getP(pNext), getP(o5pNext));
+            let diff = eps - zeta;
             while (diff > 180) diff -= 360;
             while (diff < -180) diff += 360;
-            biiCount = diff > 0 ? 1 : 0;
-            validFrames = 1;
+            const isBII = diff > 0;
+            if (isBII) biiCount++;
+            if (prevIsBII !== null && prevIsBII !== isBII) flips++;
+            prevIsBII = isBII;
+            validFrames++;
           }
-          if (validFrames > 0) biiStats = { occPct: (biiCount / validFrames) * 100, flips, indices: { c4p, c3p, o3p, pNext, o5pNext } };
+          if (validFrames > 0) {
+            biiStats = { occPct: (biiCount / validFrames) * 100, flips, indices: { c4p, c3p, o3p, pNext, o5pNext } };
+          }
         }
       }
-      return { ghostList, biiStats, meanStepAngle, frames };
+      return { ghostList, biiStats, meanStepAngle };
     }
 
     function renderBaseStepPlanes(stage, comp, isPanelA) {
@@ -900,12 +914,12 @@
       const ghostColor = [0.39, 0.40, 0.95];
       cache.forEach(item => {
         const pts = item.ringPts;
-        for (let i = 0; i < pts.length; i++) shape.addCylinder(pts[i], pts[(i + 1) % pts.length], ghostColor, 0.06);
-        shape.addCylinder(item.center, vecAdd(item.center, vecScale(item.normal, 2.5)), ghostColor, 0.05);
+        for (let i = 0; i < pts.length; i++) shape.addCylinder(pts[i], pts[(i + 1) % pts.length], ghostColor, 0.075);
+        shape.addArrow(item.center, vecAdd(item.center, vecScale(item.normal, 2.7)), ghostColor, 0.08);
       });
 
       const shapeComp = stage.addComponentFromObject(shape);
-      shapeComp.addRepresentation("buffer", { opacity: 0.28 });
+      shapeComp.addRepresentation("buffer", { opacity: 0.38 });
     }
 
     function renderFocusOverlay(stage, comp, isPanelA, bondLine) {
@@ -1200,7 +1214,23 @@
       pt[2] = R[2][0]*dx + R[2][1]*dy + R[2][2]*dz + cp[2];
     }
 
-    function superimposeTrajectoryBToA(framesB) {
+    function applyKabschToStructureB() {
+      if (!appState.compB || !appState.kabschParamsB) return;
+      const { R, cp, cq } = appState.kabschParamsB;
+      const sB = appState.compB.structure;
+      if (sB.atomStore && sB.atomStore.x) {
+        for (let i = 0; i < sB.atomCount; i++) {
+          const dx = sB.atomStore.x[i] - cq[0], dy = sB.atomStore.y[i] - cq[1], dz = sB.atomStore.z[i] - cq[2];
+          sB.atomStore.x[i] = R[0][0] * dx + R[0][1] * dy + R[0][2] * dz + cp[0];
+          sB.atomStore.y[i] = R[1][0] * dx + R[1][1] * dy + R[1][2] * dz + cp[1];
+          sB.atomStore.z[i] = R[2][0] * dx + R[2][1] * dy + R[2][2] * dz + cp[2];
+        }
+        sB.refreshPosition();
+        appState.compB.updateRepresentations({ position: true });
+      }
+    }
+
+    function superimposeTrajectoryBToA() {
       if (!appState.compA || !appState.compB) return;
       const sA = appState.compA.structure, sB = appState.compB.structure;
       const mapA = new Map(), mapB = new Map();
@@ -1213,29 +1243,9 @@
 
       const params = computeKabschRigidParams(ptsA, ptsB);
       if (!params) return;
+      appState.kabschParamsB = params;
       const { R, cp, cq } = params;
 
-      const transformCoordsArray = (arr) => {
-        if (!arr) return;
-        for (let i = 0; i < arr.length; i += 3) {
-          const dx = arr[i] - cq[0], dy = arr[i + 1] - cq[1], dz = arr[i + 2] - cq[2];
-          arr[i] = R[0][0] * dx + R[0][1] * dy + R[0][2] * dz + cp[0];
-          arr[i + 1] = R[1][0] * dx + R[1][1] * dy + R[1][2] * dz + cp[1];
-          arr[i + 2] = R[2][0] * dx + R[2][1] * dy + R[2][2] * dz + cp[2];
-        }
-      };
-
-      if (sB.atomStore && sB.atomStore.x) {
-        for (let i = 0; i < sB.atomCount; i++) {
-          const dx = sB.atomStore.x[i] - cq[0], dy = sB.atomStore.y[i] - cq[1], dz = sB.atomStore.z[i] - cq[2];
-          sB.atomStore.x[i] = R[0][0] * dx + R[0][1] * dy + R[0][2] * dz + cp[0];
-          sB.atomStore.y[i] = R[1][0] * dx + R[1][1] * dy + R[1][2] * dz + cp[1];
-          sB.atomStore.z[i] = R[2][0] * dx + R[2][1] * dy + R[2][2] * dz + cp[2];
-        }
-      }
-      if (framesB && framesB.length > 0) {
-        framesB.forEach(frameCoords => transformCoordsArray(frameCoords));
-      }
       if (appState.ghostCacheB) {
         appState.ghostCacheB.forEach(item => {
           transformCoordsArrayFlatten(item.center, R, cp, cq);
@@ -1246,8 +1256,7 @@
           item.ringPts.forEach(pt => transformCoordsArrayFlatten(pt, R, cp, cq));
         });
       }
-      sB.refreshPosition();
-      appState.compB.updateRepresentations({ position: true });
+      applyKabschToStructureB();
       syncCameraBToA();
     }
 
@@ -1268,6 +1277,7 @@
       if (appState.trajectoryB) {
         const totalB = Math.max(appState.trajectoryB.frameCount || 1, appState.totalFramesB || 1);
         appState.trajectoryB.setFrame(f % totalB);
+        applyKabschToStructureB();
         appState.stageB.viewer.requestRender();
       }
       updateDynamicInteractionsAndHUD(appState.compA ? appState.compA.structure : null, appState.compB ? appState.compB.structure : null);
@@ -1366,12 +1376,18 @@
     async function loadPdbFileA(source, displayName = null) {
       pausePlayback();
       const labelName = displayName || (typeof source === 'string' ? source : source.name);
-      showLoading(`載入並分析 Panel A: ${labelName}`);
+      showLoading(`載入並解析全軌跡座標 Panel A: ${labelName}`);
       dom.bottomTimeline.classList.add('hidden');
       dom.hudAngleTrajMean.textContent = '計算中...';
       try {
         appState.stageA.removeAllComponents();
-        const comp = await appState.stageA.loadFile(source, { defaultRepresentation: false, asTrajectory: true });
+
+        // 同步並發：NGL 載入模型 + 直接解析全 MODEL 座標（保證拿到所有 750 幀 Float32Array）
+        const [comp, rawFrames] = await Promise.all([
+          appState.stageA.loadFile(source, { defaultRepresentation: false, asTrajectory: true }),
+          parseMultiModelPdbCoords(source).catch(() => [])
+        ]);
+
         appState.compA = comp;
         dom.badgeTitleA.textContent = labelName.replace(/\.pdb(\.gz)?$/i, '');
 
@@ -1392,12 +1408,25 @@
         appState.compStepResnosA = info.compStepResnos;
         appState.dnaRungStubsA = info.rungs;
 
+        const analytics = computeAnalyticsFromRawFrames(rawFrames, comp, info);
+        if (analytics) {
+          appState.ghostCacheA = analytics.ghostList;
+          appState.biiStatsA = analytics.biiStats;
+          dom.hudAngleTrajMean.textContent = analytics.meanStepAngle !== null ? `${analytics.meanStepAngle.toFixed(2)} °` : '-- °';
+          if (analytics.biiStats) {
+            dom.hudBiiOcc.textContent = `${analytics.biiStats.occPct.toFixed(1)} %`;
+            dom.hudBiiFlips.textContent = `${analytics.biiStats.flips} 次`;
+          }
+        } else {
+          dom.hudAngleTrajMean.textContent = '-- °';
+        }
+
         const trajComp = comp.addTrajectory();
         const trajectory = trajComp.trajectory;
         appState.trajCompA = trajComp;
         appState.trajectoryA = trajectory;
 
-        const setupFramesA = async (count) => {
+        const setupFramesA = (count) => {
           applyRepresentations(true);
           if (count > 1) {
             appState.totalFramesA = count;
@@ -1412,19 +1441,6 @@
             appState.totalFramesA = 1;
             dom.bottomTimeline.classList.add('hidden');
           }
-
-          const analytics = await precomputeTrajectoryAnalyticsAsync(comp, trajectory, info);
-          if (analytics) {
-            appState.ghostCacheA = analytics.ghostList;
-            appState.biiStatsA = analytics.biiStats;
-            dom.hudAngleTrajMean.textContent = analytics.meanStepAngle !== null ? `${analytics.meanStepAngle.toFixed(2)} °` : '-- °';
-            if (analytics.biiStats) {
-              dom.hudBiiOcc.textContent = `${analytics.biiStats.occPct.toFixed(1)} %`;
-              dom.hudBiiFlips.textContent = `${analytics.biiStats.flips} 次`;
-            }
-            if (appState.showGhost) renderGhostOverlay(appState.stageA, true);
-            updateDynamicInteractionsAndHUD(comp.structure, appState.compB ? appState.compB.structure : null);
-          }
         };
 
         trajectory.signals.frameChanged.add(frameIndex => {
@@ -1437,7 +1453,7 @@
         });
 
         trajectory.signals.countChanged.add(setupFramesA);
-        await setupFramesA(trajectory.frameCount || 1);
+        setupFramesA(trajectory.frameCount || rawFrames.length || 1);
 
         if (appState.focusTarget === 'overview') comp.autoView(350);
         else { const seleA = getFocusSelectionString(true); if (seleA) comp.autoView(seleA, 350); }
@@ -1456,7 +1472,11 @@
       showLoading(`載入並疊合 Panel B: ${labelName}`);
       try {
         appState.stageB.removeAllComponents();
-        const comp = await appState.stageB.loadFile(source, { defaultRepresentation: false, asTrajectory: true });
+        const [comp, rawFrames] = await Promise.all([
+          appState.stageB.loadFile(source, { defaultRepresentation: false, asTrajectory: true }),
+          parseMultiModelPdbCoords(source).catch(() => [])
+        ]);
+
         appState.compB = comp;
         dom.badgeTitleB.textContent = labelName.replace(/\.pdb(\.gz)?$/i, '');
 
@@ -1474,33 +1494,33 @@
         appState.compStepResnosB = info.compStepResnos;
         appState.dnaRungStubsB = info.rungs;
 
+        const analytics = computeAnalyticsFromRawFrames(rawFrames, comp, info);
+        if (analytics) {
+          appState.ghostCacheB = analytics.ghostList;
+          appState.biiStatsB = analytics.biiStats;
+        }
+
         const trajCompB = comp.addTrajectory();
         appState.trajCompB = trajCompB;
         appState.trajectoryB = trajCompB.trajectory;
 
-        const setupFramesB = async (count) => {
-          appState.totalFramesB = count || 1;
-          const analytics = await precomputeTrajectoryAnalyticsAsync(comp, trajCompB.trajectory, info);
-          if (analytics) {
-            appState.ghostCacheB = analytics.ghostList;
-            appState.biiStatsB = analytics.biiStats;
-            superimposeTrajectoryBToA(analytics.frames);
-          } else {
-            superimposeTrajectoryBToA(null);
-          }
+        const setupFramesB = (count) => {
+          appState.totalFramesB = count || rawFrames.length || 1;
+          superimposeTrajectoryBToA();
           applyRepresentations(false);
           syncCameraBToA();
           configureAndSyncPlayers();
-          if (appState.isPlaying && count > 1) trajCompB.trajectory.player.play();
+          if (appState.isPlaying && appState.totalFramesB > 1) trajCompB.trajectory.player.play();
         };
 
         trajCompB.trajectory.signals.frameChanged.add(() => {
+          applyKabschToStructureB();
           updateDynamicInteractionsAndHUD(appState.compA ? appState.compA.structure : null, comp.structure);
           updateDnaRungs(appState.stageB, comp, appState.dnaRungStubsB, false);
         });
 
         trajCompB.trajectory.signals.countChanged.add(setupFramesB);
-        await setupFramesB(trajCompB.trajectory.frameCount || 1);
+        setupFramesB(trajCompB.trajectory.frameCount || rawFrames.length || 1);
       } catch (err) {
         console.error('結構 B 載入失敗:', err);
         alert('對比檔案 B 載入失敗。');
