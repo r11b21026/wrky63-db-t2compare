@@ -56,7 +56,7 @@
     </div>
   </div>
 
-  <!-- 頂部響應式控制列（無任何上傳按鈕） -->
+  <!-- 頂部響應式控制列 -->
   <header class="absolute top-2.5 sm:top-3 left-2.5 sm:left-3 right-2.5 sm:right-3 z-20 flex flex-col sm:flex-row sm:items-center sm:justify-between pointer-events-none gap-2">
     <div id="selectors-group" class="flex items-center gap-1.5 sm:gap-2 pointer-events-auto w-full sm:w-auto">
       <div class="bg-white/95 backdrop-blur-md border border-cyan-300 rounded-xl px-2 py-1 sm:px-2.5 sm:py-1.5 flex items-center space-x-1.5 shadow-md flex-1 sm:w-60 min-w-0">
@@ -201,7 +201,6 @@
       </div>
     </div>
 
-    <!-- 精簡平面圖例 -->
     <div class="bg-white/95 backdrop-blur-md border border-slate-300 rounded-lg sm:rounded-xl px-2 py-1 sm:px-2.5 sm:py-1.5 shadow-md text-[9px] sm:text-[10px] font-mono flex flex-wrap items-center gap-x-2 gap-y-1">
       <div class="flex items-center space-x-1"><span class="w-2 h-2 rounded-full bg-orange-500"></span><span class="text-slate-700 font-bold">-1 鹼基平面</span></div>
       <div class="flex items-center space-x-1"><span class="w-2 h-2 rounded-full bg-emerald-500"></span><span class="text-slate-700 font-bold">0 DG 平面</span></div>
@@ -340,7 +339,6 @@
 
       dnaRungStubsA: [], ladderShapeCompA: null,
       dnaRungStubsB: [], ladderShapeCompB: null,
-      transformMatrixB: new NGL.Matrix4(),
       ssSchemeIds: null,
       distRepA: null, distRepB: null
     };
@@ -574,7 +572,6 @@
       const res81 = found81 ? found81.resno : STANDARD_TARGET_B81;
       const name81 = found81 ? `${found81.resname.replace(/[35]$/, '')}${found81.resno}` : `B${res81}`;
 
-      // 寬鬆跨股配對搜尋（距離 < 6.0 Å），確保不論鏈順序如何皆可定位互補股 0' 與 -1'
       let compStepResnos = null;
       if (found82 && found82.ringIndex !== null) {
         const a0 = structure.getAtomProxy(found82.ringIndex);
@@ -638,7 +635,6 @@
       let biiStats = null;
       if (info.compStepResnos) {
         const { res0Prime, resM1Prime } = info.compStepResnos;
-        // 依 5' -> 3' 方向決定磷酸步階
         const upstream = res0Prime.resno < resM1Prime.resno ? res0Prime : resM1Prime;
         const downstream = res0Prime.resno < resM1Prime.resno ? resM1Prime : res0Prime;
 
@@ -682,7 +678,7 @@
       return { ghostList, biiStats };
     }
 
-    function renderBaseStepPlanes(stage, comp, isPanelA, transformMatrix) {
+    function renderBaseStepPlanes(stage, comp, isPanelA) {
       if (isPanelA && appState.planeShapeCompA) {
         stage.removeComponent(appState.planeShapeCompA);
         appState.planeShapeCompA = null;
@@ -753,13 +749,12 @@
 
       const shapeComp = stage.addComponentFromObject(shape);
       shapeComp.addRepresentation("buffer", { opacity: 0.58 });
-      if (transformMatrix) shapeComp.setTransform(transformMatrix);
 
       if (isPanelA) appState.planeShapeCompA = shapeComp;
       else appState.planeShapeCompB = shapeComp;
     }
 
-    function renderGhostOverlay(stage, isPanelA, transformMatrix) {
+    function renderGhostOverlay(stage, isPanelA) {
       if (isPanelA && appState.ghostShapeCompA) {
         stage.removeComponent(appState.ghostShapeCompA);
         appState.ghostShapeCompA = null;
@@ -787,7 +782,6 @@
 
       const shapeComp = stage.addComponentFromObject(shape);
       shapeComp.addRepresentation("buffer", { opacity: 0.28 });
-      if (transformMatrix) shapeComp.setTransform(transformMatrix);
 
       if (isPanelA) appState.ghostShapeCompA = shapeComp;
       else appState.ghostShapeCompB = shapeComp;
@@ -807,7 +801,7 @@
               const an = a.atomname.trim();
               if (an === 'NZ') nzAtom = { index: a.index, x: a.x, y: a.y, z: a.z };
               else if (an === 'CE') ceAtom = { index: a.index, x: a.x, y: a.y, z: a.z };
-              else if (an.startsWith('HZ')) hzAtoms.push({ index: a.index, x: a.x, y: a.y, z: a.z });
+              else if (an.includes('HZ')) hzAtoms.push({ index: a.index, x: a.x, y: a.y, z: a.z });
             });
           }
           if (r.resno === appState.actualDGResnoInPdbA) {
@@ -903,8 +897,8 @@
       }
 
       updateDistanceRepresentations();
-      renderBaseStepPlanes(appState.stageA, appState.compA, true, null);
-      if (appState.compB) renderBaseStepPlanes(appState.stageB, appState.compB, false, appState.transformMatrixB);
+      renderBaseStepPlanes(appState.stageA, appState.compA, true);
+      if (appState.compB) renderBaseStepPlanes(appState.stageB, appState.compB, false);
     }
 
     function updateDistanceRepresentations() {
@@ -927,7 +921,7 @@
       }
     }
 
-    function buildFocusLabels(stage, comp, isPanelA, transformMatrix) {
+    function buildFocusLabels(stage, comp, isPanelA) {
       if (!comp || appState.focusTarget === 'overview') return null;
       const st = comp.structure;
       const shape = new NGL.Shape(isPanelA ? "clean_labels_a" : "clean_labels_b");
@@ -955,11 +949,10 @@
 
       const shapeComp = stage.addComponentFromObject(shape);
       shapeComp.addRepresentation("buffer");
-      if (transformMatrix) shapeComp.setTransform(transformMatrix);
       return shapeComp;
     }
 
-    function updateDnaRungs(stage, comp, stubs, isPanelA, transformMatrix) {
+    function updateDnaRungs(stage, comp, stubs, isPanelA) {
       if (isPanelA && appState.ladderShapeCompA) { stage.removeComponent(appState.ladderShapeCompA); appState.ladderShapeCompA = null; }
       if (!isPanelA && appState.ladderShapeCompB) { stage.removeComponent(appState.ladderShapeCompB); appState.ladderShapeCompB = null; }
       if (!comp || !stubs || stubs.length === 0) return;
@@ -986,7 +979,6 @@
       const isFocus = appState.focusTarget !== 'overview';
       const sc = stage.addComponentFromObject(shape);
       sc.addRepresentation("buffer", { opacity: isFocus ? 0.18 : 0.88 });
-      if (transformMatrix) sc.setTransform(transformMatrix);
 
       if (isPanelA) appState.ladderShapeCompA = sc;
       else appState.ladderShapeCompB = sc;
@@ -1013,13 +1005,14 @@
         color: '#7dd3fc', radiusType: 'size', radiusSize: 0.55, opacity: bgOpacity
       });
 
-      // 2. 只有特寫模式才顯示乾淨的 Licorice（使用 bondScale 與 disableImpostor，並排除孤立氫原子球）
+      // 2. 只有特寫模式才顯示乾淨的 Licorice（嚴格排除所有含 H 開頭或數字+H 的 AMBER 氫原子名稱）
       if (isFocus) {
         const kRes = isPanelA ? appState.actualKResnoInPdbA : appState.actualKResnoInPdbB;
         const b81Res = isPanelA ? appState.actualB81ResnoInPdbA : appState.actualB81ResnoInPdbB;
         const dgRes = isPanelA ? appState.actualDGResnoInPdbA : appState.actualDGResnoInPdbB;
         if (kRes && b81Res && dgRes) {
-          const keySele = `((${kRes} and protein) or ((${b81Res} or ${dgRes}) and not protein)) and not hydrogen and not _H`;
+          const heavyOnly = 'not hydrogen and not _H and not (*.H* or *.1H* or *.2H* or *.3H*)';
+          const keySele = `((${kRes} and protein) or ((${b81Res} or ${dgRes}) and not protein)) and (${heavyOnly})`;
           comp.addRepresentation('licorice', {
             sele: keySele,
             colorScheme: 'element',
@@ -1037,22 +1030,21 @@
       });
 
       const stubs = isPanelA ? appState.dnaRungStubsA : appState.dnaRungStubsB;
-      const tMat = isPanelA ? null : appState.transformMatrixB;
-      updateDnaRungs(stage, comp, stubs, isPanelA, tMat);
-      renderBaseStepPlanes(stage, comp, isPanelA, tMat);
-      renderGhostOverlay(stage, isPanelA, tMat);
+      updateDnaRungs(stage, comp, stubs, isPanelA);
+      renderBaseStepPlanes(stage, comp, isPanelA);
+      renderGhostOverlay(stage, isPanelA);
       updateDistanceRepresentations();
 
       if (isPanelA) {
         if (appState.labelShapeCompA) { stage.removeComponent(appState.labelShapeCompA); appState.labelShapeCompA = null; }
-        appState.labelShapeCompA = buildFocusLabels(stage, comp, true, null);
+        appState.labelShapeCompA = buildFocusLabels(stage, comp, true);
       } else {
         if (appState.labelShapeCompB) { stage.removeComponent(appState.labelShapeCompB); appState.labelShapeCompB = null; }
-        appState.labelShapeCompB = buildFocusLabels(stage, comp, false, tMat);
+        appState.labelShapeCompB = buildFocusLabels(stage, comp, false);
       }
     }
 
-    function computeKabschTransform(ptsP, ptsQ) {
+    function computeKabschRigidParams(ptsP, ptsQ) {
       const n = ptsP.length;
       if (n < 3) return null;
       let cp = [0, 0, 0], cq = [0, 0, 0];
@@ -1116,40 +1108,21 @@
       const R = [[0,0,0], [0,0,0], [0,0,0]];
       for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) for (let k = 0; k < 3; k++) R[i][j] += (U[i][k] * E[k][k]) * V_sorted[j][k];
 
-      const T = [
-        cp[0] - (R[0][0]*cq[0] + R[0][1]*cq[1] + R[0][2]*cq[2]),
-        cp[1] - (R[1][0]*cq[0] + R[1][1]*cq[1] + R[1][2]*cq[2]),
-        cp[2] - (R[2][0]*cq[0] + R[2][1]*cq[1] + R[2][2]*cq[2])
-      ];
-      return [R[0][0], R[1][0], R[2][0], 0, R[0][1], R[1][1], R[2][1], 0, R[0][2], R[1][2], R[2][2], 0, T[0], T[1], T[2], 1];
+      return { R, cp, cq };
     }
 
-    function applyTransformToPanelB() {
-      if (!appState.compB || !appState.transformMatrixB) return;
-      const m4 = appState.transformMatrixB;
-      appState.compB.setTransform(m4);
-      if (appState.ladderShapeCompB) appState.ladderShapeCompB.setTransform(m4);
-      if (appState.planeShapeCompB) appState.planeShapeCompB.setTransform(m4);
-      if (appState.ghostShapeCompB) appState.ghostShapeCompB.setTransform(m4);
-      if (appState.labelShapeCompB) appState.labelShapeCompB.setTransform(m4);
+    function transformCoordsArrayFlatten(pt, R, cp, cq) {
+      const dx = pt[0] - cq[0], dy = pt[1] - cq[1], dz = pt[2] - cq[2];
+      pt[0] = R[0][0]*dx + R[0][1]*dy + R[0][2]*dz + cp[0];
+      pt[1] = R[1][0]*dx + R[1][1]*dy + R[1][2]*dz + cp[1];
+      pt[2] = R[2][0]*dx + R[2][1]*dy + R[2][2]*dz + cp[2];
     }
 
-    function syncCameraBToA() {
-      if (appState.stageA && appState.stageB && appState.syncCamera) {
-        appState.isSyncingCam = true;
-        const orient = appState.stageA.viewerControls.getOrientation();
-        appState.stageB.viewerControls.orient(orient);
-        appState.stageB.viewer.requestRender();
-        appState.isSyncingCam = false;
-      }
-    }
-
-    function alignStructureBToA() {
+    function superimposeTrajectoryBToA() {
       if (!appState.compA || !appState.compB) return;
       const sA = appState.compA.structure, sB = appState.compB.structure;
       const mapA = new Map(), mapB = new Map();
 
-      // 以全 DNA 雙股 C1' 糖環骨架計算剛性疊合矩陣
       sA.eachResidue(r => {
         if (!r.isProtein()) {
           r.eachAtom(a => {
@@ -1167,15 +1140,63 @@
 
       const ptsA = [], ptsB = [];
       mapA.forEach((pA, key) => { if (mapB.has(key)) { ptsA.push(pA); ptsB.push(mapB.get(key)); } });
+      if (ptsA.length < 6) return;
 
-      if (ptsA.length >= 6) {
-        const matArr = computeKabschTransform(ptsA, ptsB);
-        if (matArr) {
-          appState.transformMatrixB.fromArray(matArr);
-          applyTransformToPanelB();
+      const params = computeKabschRigidParams(ptsA, ptsB);
+      if (!params) return;
+      const { R, cp, cq } = params;
+
+      const transformCoordsArray = (arr) => {
+        if (!arr) return;
+        for (let i = 0; i < arr.length; i += 3) {
+          const dx = arr[i] - cq[0];
+          const dy = arr[i + 1] - cq[1];
+          const dz = arr[i + 2] - cq[2];
+          arr[i] = R[0][0] * dx + R[0][1] * dy + R[0][2] * dz + cp[0];
+          arr[i + 1] = R[1][0] * dx + R[1][1] * dy + R[1][2] * dz + cp[1];
+          arr[i + 2] = R[2][0] * dx + R[2][1] * dy + R[2][2] * dz + cp[2];
+        }
+      };
+
+      if (sB.atomStore && sB.atomStore.x) {
+        for (let i = 0; i < sB.atomCount; i++) {
+          const dx = sB.atomStore.x[i] - cq[0];
+          const dy = sB.atomStore.y[i] - cq[1];
+          const dz = sB.atomStore.z[i] - cq[2];
+          sB.atomStore.x[i] = R[0][0] * dx + R[0][1] * dy + R[0][2] * dz + cp[0];
+          sB.atomStore.y[i] = R[1][0] * dx + R[1][1] * dy + R[1][2] * dz + cp[1];
+          sB.atomStore.z[i] = R[2][0] * dx + R[2][1] * dy + R[2][2] * dz + cp[2];
         }
       }
+
+      if (appState.trajectoryB && appState.trajectoryB.frames) {
+        appState.trajectoryB.frames.forEach(frameCoords => transformCoordsArray(frameCoords));
+      }
+
+      if (appState.ghostCacheB) {
+        appState.ghostCacheB.forEach(item => {
+          transformCoordsArrayFlatten(item.center, R, cp, cq);
+          const nx = R[0][0]*item.normal[0] + R[0][1]*item.normal[1] + R[0][2]*item.normal[2];
+          const ny = R[1][0]*item.normal[0] + R[1][1]*item.normal[1] + R[1][2]*item.normal[2];
+          const nz = R[2][0]*item.normal[0] + R[2][1]*item.normal[1] + R[2][2]*item.normal[2];
+          item.normal = [nx, ny, nz];
+          item.ringPts.forEach(pt => transformCoordsArrayFlatten(pt, R, cp, cq));
+        });
+      }
+
+      sB.refreshPosition();
+      appState.compB.updateRepresentations({ position: true });
       syncCameraBToA();
+    }
+
+    function syncCameraBToA() {
+      if (appState.stageA && appState.stageB && appState.syncCamera) {
+        appState.isSyncingCam = true;
+        const orient = appState.stageA.viewerControls.getOrientation();
+        appState.stageB.viewerControls.orient(orient);
+        appState.stageB.viewer.requestRender();
+        appState.isSyncingCam = false;
+      }
     }
 
     function setFrame(targetFrame) {
@@ -1187,15 +1208,14 @@
       if (appState.trajectoryB) {
         const totalB = Math.max(appState.trajectoryB.frameCount || 1, appState.totalFramesB || 1);
         appState.trajectoryB.setFrame(f % totalB);
-        applyTransformToPanelB();
         appState.stageB.viewer.requestRender();
       }
 
       const stA = appState.compA ? appState.compA.structure : null;
       const stB = appState.compB ? appState.compB.structure : null;
       updateDynamicInteractionsAndHUD(stA, stB);
-      updateDnaRungs(appState.stageA, appState.compA, appState.dnaRungStubsA, true, null);
-      if (appState.compB) updateDnaRungs(appState.stageB, appState.compB, appState.dnaRungStubsB, false, appState.transformMatrixB);
+      updateDnaRungs(appState.stageA, appState.compA, appState.dnaRungStubsA, true);
+      if (appState.compB) updateDnaRungs(appState.stageB, appState.compB, appState.dnaRungStubsB, false);
 
       dom.slider.value = f;
       dom.sliderCurr.textContent = f;
@@ -1275,12 +1295,12 @@
       if (appState.compB) applyRepresentations(false);
 
       if (appState.focusTarget === 'overview') {
-        appState.stageA.autoView(400);
+        appState.stageA.autoView(350);
       } else {
         const seleA = getFocusSelectionString(true);
-        if (seleA) appState.compA.autoView(seleA, 400);
+        if (seleA) appState.compA.autoView(seleA, 350);
       }
-      setTimeout(syncCameraBToA, 420);
+      setTimeout(syncCameraBToA, 370);
     }
 
     function normalizeAmberResidues(structure) {
@@ -1345,7 +1365,6 @@
           }
           applyRepresentations(true);
           updateDynamicInteractionsAndHUD(comp.structure, appState.compB ? appState.compB.structure : null);
-          if (appState.compB) alignStructureBToA();
 
           if (count > 1) {
             appState.totalFramesA = count;
@@ -1367,15 +1386,15 @@
           dom.sliderCurr.textContent = frameIndex;
           updateTimeDisplay(frameIndex, appState.totalFramesA);
           updateDynamicInteractionsAndHUD(comp.structure, appState.compB ? appState.compB.structure : null);
-          updateDnaRungs(appState.stageA, comp, appState.dnaRungStubsA, true, null);
+          updateDnaRungs(appState.stageA, comp, appState.dnaRungStubsA, true);
         });
 
         trajectory.signals.countChanged.add(setupFramesA);
         setupFramesA(trajectory.frameCount || 1);
 
-        if (appState.focusTarget === 'overview') comp.autoView(400);
-        else { const seleA = getFocusSelectionString(true); if (seleA) comp.autoView(seleA, 400); }
-        setTimeout(syncCameraBToA, 420);
+        if (appState.focusTarget === 'overview') comp.autoView(350);
+        else { const seleA = getFocusSelectionString(true); if (seleA) comp.autoView(seleA, 350); }
+        setTimeout(syncCameraBToA, 370);
 
       } catch (err) {
         console.error('結構 A 載入失敗:', err);
@@ -1388,7 +1407,7 @@
     async function loadPdbFileB(source, displayName = null) {
       if (!source) return;
       const labelName = displayName || (typeof source === 'string' ? source : source.name);
-      showLoading(`載入並對齊 Panel B: ${labelName}`);
+      showLoading(`載入並疊合 Panel B: ${labelName}`);
 
       try {
         appState.stageB.removeAllComponents();
@@ -1423,17 +1442,17 @@
             appState.ghostCacheB = analytics.ghostList;
             appState.biiStatsB = analytics.biiStats;
           }
+          superimposeTrajectoryBToA();
           applyRepresentations(false);
           updateDynamicInteractionsAndHUD(appState.compA ? appState.compA.structure : null, comp.structure);
-          alignStructureBToA();
+          syncCameraBToA();
           configureAndSyncPlayers();
           if (appState.isPlaying && count > 1) trajCompB.trajectory.player.play();
         };
 
         trajCompB.trajectory.signals.frameChanged.add(() => {
-          applyTransformToPanelB();
           updateDynamicInteractionsAndHUD(appState.compA ? appState.compA.structure : null, comp.structure);
-          updateDnaRungs(appState.stageB, comp, appState.dnaRungStubsB, false, appState.transformMatrixB);
+          updateDnaRungs(appState.stageB, comp, appState.dnaRungStubsB, false);
         });
 
         trajCompB.trajectory.signals.countChanged.add(setupFramesB);
@@ -1463,7 +1482,6 @@
       if (dom.fileSelectorB.value && !appState.compB) {
         loadPdbFileB(dom.fileSelectorB.value);
       } else {
-        alignStructureBToA();
         setTimeout(syncCameraBToA, 50);
       }
     }
@@ -1558,23 +1576,23 @@
         appState.syncCamera = !appState.syncCamera;
         dom.syncStatus.textContent = appState.syncCamera ? 'ON' : 'OFF';
         dom.syncStatus.className = appState.syncCamera ? 'font-bold text-emerald-700' : 'font-bold text-slate-400';
-        if (appState.syncCamera) alignStructureBToA();
+        if (appState.syncCamera) syncCameraBToA();
       });
 
       dom.btnTogglePlanes.addEventListener('click', () => {
         appState.showPlanes = !appState.showPlanes;
         dom.planesStatus.textContent = appState.showPlanes ? 'ON' : 'OFF';
         dom.planesStatus.className = appState.showPlanes ? 'font-bold text-orange-700' : 'font-bold text-slate-400';
-        renderBaseStepPlanes(appState.stageA, appState.compA, true, null);
-        if (appState.compB) renderBaseStepPlanes(appState.stageB, appState.compB, false, appState.transformMatrixB);
+        renderBaseStepPlanes(appState.stageA, appState.compA, true);
+        if (appState.compB) renderBaseStepPlanes(appState.stageB, appState.compB, false);
       });
 
       dom.btnToggleGhost.addEventListener('click', () => {
         appState.showGhost = !appState.showGhost;
         dom.ghostStatus.textContent = appState.showGhost ? 'ON' : 'OFF';
         dom.ghostStatus.className = appState.showGhost ? 'font-bold text-indigo-700' : 'font-bold text-slate-400';
-        renderGhostOverlay(appState.stageA, true, null);
-        if (appState.compB) renderGhostOverlay(appState.stageB, false, appState.transformMatrixB);
+        renderGhostOverlay(appState.stageA, true);
+        if (appState.compB) renderGhostOverlay(appState.stageB, false);
       });
 
       dom.btnToggleInterpolate.addEventListener('click', () => {
@@ -1604,8 +1622,8 @@
         if (appState.focusTarget !== 'overview') {
           toggleInterfaceFocus();
         } else {
-          if (appState.compA) appState.compA.autoView(400);
-          setTimeout(syncCameraBToA, 420);
+          if (appState.compA) appState.compA.autoView(350);
+          setTimeout(syncCameraBToA, 370);
         }
       });
 
