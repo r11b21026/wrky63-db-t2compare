@@ -44,6 +44,9 @@
             <span class="text-indigo-700">互補股 BI/BII:</span>
             <span id="hud-b-bi-val" class="text-indigo-700">--</span>
           </div>
+          <div id="hud-b-rep-breakdown" class="text-[9px] text-slate-600 border-t border-slate-200 pt-1 leading-tight">
+            R1: -- | R2: -- | R3: --
+          </div>
         </div>
       </div>
     </div>
@@ -101,7 +104,7 @@
     </div>
   </header>
 
-  <div id="left-hud-stack" class="absolute top-24 sm:top-16 left-2.5 sm:left-3 z-20 pointer-events-none flex flex-col items-start gap-1.5 sm:gap-2 max-w-[58vw] sm:max-w-[280px] max-h-[calc(100vh-11rem)] overflow-y-auto no-scrollbar">
+  <div id="left-hud-stack" class="absolute top-24 sm:top-16 left-2.5 sm:left-3 z-20 pointer-events-none flex flex-col items-start gap-1.5 sm:gap-2 max-w-[62vw] sm:max-w-[295px] max-h-[calc(100vh-11rem)] overflow-y-auto no-scrollbar">
     <div class="inline-flex items-center space-x-1.5 bg-white/95 backdrop-blur-md px-2.5 py-1 rounded-lg border border-cyan-300 text-[10px] sm:text-[11px] font-mono font-bold text-cyan-800 shadow-md max-w-full">
       <span class="px-1.5 py-0.5 rounded bg-cyan-100 text-cyan-800 border border-cyan-300 shrink-0">Panel A</span>
       <span id="badge-title-a" class="truncate text-slate-800">主結構</span>
@@ -166,13 +169,18 @@
         </div>
         <div class="grid grid-cols-2 gap-1 text-[9px] pt-1 border-t border-slate-200/80">
           <div class="flex flex-col">
-            <span class="text-[8px] text-slate-500">BII 佔有率 (50-100ns)</span>
+            <span class="text-[8px] text-slate-500">全均值 BII 佔有率</span>
             <span id="hud-bii-occ" class="font-bold text-indigo-700">-- %</span>
           </div>
           <div class="flex flex-col border-l border-slate-200 pl-1.5">
-            <span class="text-[8px] text-slate-500">有效翻轉 (|Δ|&gt;10°)</span>
+            <span class="text-[8px] text-slate-500">總有效翻轉次數</span>
             <span id="hud-bii-flips" class="font-bold text-amber-700">-- 次</span>
           </div>
+        </div>
+        <div id="hud-bii-rep-list" class="flex flex-col gap-0.5 pt-1 border-t border-slate-200/80 text-[8.5px] text-slate-700">
+          <div>Rep 1: --</div>
+          <div>Rep 2: --</div>
+          <div>Rep 3: --</div>
         </div>
       </div>
     </div>
@@ -272,11 +280,11 @@
       showPlanes: true, showGhost: false,
       deltaOffsetA: 0, actualKResnoInPdbA: null, actualDGResnoInPdbA: null, actualB81ResnoInPdbA: null,
       b81ResnameA: 'DA', focusAtomIndicesA: [], focusStickBondsA: [], compStepResnosA: null,
-      currentDistance: 2.8, currentStepAngleA: 0, ghostCacheA: [], biiStatsA: null,
+      protCaIndicesA: [], currentDistance: 2.8, currentStepAngleA: 0, ghostCacheA: [], biiStatsA: null,
       deltaOffsetB: 0, actualKResnoInPdbB: null, actualDGResnoInPdbB: null, actualB81ResnoInPdbB: null,
       b81ResnameB: 'DA', focusAtomIndicesB: [], focusStickBondsB: [], compStepResnosB: null,
-      currentDistanceB: 2.8, currentStepAngleB: 0, ghostCacheB: [], biiStatsB: null,
-      kabschParamsB: null,
+      protCaIndicesB: [], currentDistanceB: 2.8, currentStepAngleB: 0, ghostCacheB: [], biiStatsB: null,
+      kabschMatrixB: null,
       dnaRungStubsA: [], dnaRungStubsB: [], ssSchemeIds: null
     };
 
@@ -290,6 +298,7 @@
       hudBAngleVal: document.getElementById('hud-b-angle-val'),
       hudBDistVal: document.getElementById('hud-b-dist-val'),
       hudBBiVal: document.getElementById('hud-b-bi-val'),
+      hudBRepBreakdown: document.getElementById('hud-b-rep-breakdown'),
       fileSelectorA: document.getElementById('file-selector-a'),
       fileSelectorB: document.getElementById('file-selector-b'),
       fileBoxB: document.getElementById('file-box-b'),
@@ -335,7 +344,8 @@
       hudBiStateBadge: document.getElementById('hud-bi-state-badge'),
       hudEpsZetaVal: document.getElementById('hud-eps-zeta-val'),
       hudBiiOcc: document.getElementById('hud-bii-occ'),
-      hudBiiFlips: document.getElementById('hud-bii-flips')
+      hudBiiFlips: document.getElementById('hud-bii-flips'),
+      hudBiiRepList: document.getElementById('hud-bii-rep-list')
     };
 
     async function parseMultiModelPdbCoords(source) {
@@ -677,8 +687,10 @@
         const rn = (r.resname || '').trim().toUpperCase();
         if (r.isProtein()) {
           const heavyAtomIndices = [], heavyAtomList = [];
+          let caIndex = null;
           r.eachAtom(a => {
             const aname = a.atomname.trim();
+            if (aname === 'CA') caIndex = a.index;
             if (isHeavyAtomName(aname)) {
               heavyAtomIndices.push(a.index);
               heavyAtomList.push({ index: a.index, aname, elem: getElementFromAtomName(aname) });
@@ -686,7 +698,7 @@
           });
           protResList.push({
             resno: r.resno, code: AA_MAP[rn] || 'X', resname: rn,
-            heavyAtomIndices, heavyAtomList
+            caIndex, heavyAtomIndices, heavyAtomList
           });
         } else {
           const isDna = r.isNucleic() || /^(D[ATCG][35]?|[ATCG][35]?)$/.test(rn);
@@ -727,6 +739,11 @@
         if (sampleW) deltaOffset = STANDARD_ANCHOR_W - sampleW.resno;
       }
 
+      // 依序列順序取出 WRKY 核心區（W 前 5 個殘基到 K 後 30 個殘基，共約 42 個 CA）用於精準 Kabsch 疊合
+      const anchorStart = motifIdx !== -1 ? Math.max(0, motifIdx - 5) : 0;
+      const anchorEnd = motifIdx !== -1 ? Math.min(protResList.length, motifIdx + 37) : Math.min(protResList.length, 42);
+      const protCaIndices = protResList.slice(anchorStart, anchorEnd).map(r => r.caIndex).filter(idx => idx !== null);
+
       const actualKResno = STANDARD_TARGET_K - deltaOffset;
       const foundK114 = protResList.find(r => r.resno === actualKResno);
 
@@ -748,6 +765,7 @@
         ...buildStickBondsForGroup(structure, [foundK114])
       ];
 
+      // 用實體鍵長（O3' – P < 2.2 Å）尋找互補股 5'->3' 共價相連的 -1'/0' 骨架
       let compStepResnos = null;
       if (found82 && found82.ringIndex !== null) {
         const a0 = structure.getAtomProxy(found82.ringIndex);
@@ -773,7 +791,17 @@
             partnerMinus1 = dNext <= dPrev ? candNext : candPrev;
           }
           if (partnerMinus1) {
-            compStepResnos = { res0Prime: bestPartner0, resM1Prime: partnerMinus1 };
+            // 驗證哪一顆是 5' 上游（擁有 O3' 連到另一顆的 P，距離 < 2.2 Å）
+            let upstream = partnerMinus1, downstream = bestPartner0;
+            if (bestPartner0.bbIndices["O3'"] !== undefined && partnerMinus1.bbIndices["P"] !== undefined) {
+              const o3 = structure.getAtomProxy(bestPartner0.bbIndices["O3'"]);
+              const p = structure.getAtomProxy(partnerMinus1.bbIndices["P"]);
+              if (Math.hypot(o3.x - p.x, o3.y - p.y, o3.z - p.z) < 2.2) {
+                upstream = bestPartner0;
+                downstream = partnerMinus1;
+              }
+            }
+            compStepResnos = { upstream, downstream };
           }
         }
       }
@@ -784,7 +812,8 @@
 
       return {
         deltaOffset, actualKResno, actualDGResno: res82, actualB81Resno: res81, b81Resname: name81,
-        focusAtomIndices, focusStickBonds, resObj82: found82, resObj81: found81, compStepResnos, rungs
+        focusAtomIndices, focusStickBonds, resObj82: found82, resObj81: found81, compStepResnos,
+        protCaIndices, rungs
       };
     }
 
@@ -823,23 +852,24 @@
         if (angleCount > 0) meanStepAngle = angleSum / angleCount;
       }
 
-      // 分段（每 250 幀為一個獨立 replicate）計算 BII 佔有率，並使用遲滯門檻（> +10° 進入 BII、< -10° 回到 BI）濾除邊界熱抖動與跨 replicate 跳變
-      let biiStats = { occPct: 0, flips: 0, indices: null };
+      // 分開計算 Rep 1, Rep 2, Rep 3 各自的 BII 佔有率與有效翻轉次數（±10° 遲滯門檻）
+      let biiStats = { occPct: 0, flips: 0, perRep: [], indices: null };
       if (info.compStepResnos) {
-        const { res0Prime, resM1Prime } = info.compStepResnos;
-        const upstream = res0Prime.resno < resM1Prime.resno ? res0Prime : resM1Prime;
-        const downstream = res0Prime.resno < resM1Prime.resno ? resM1Prime : res0Prime;
+        const { upstream, downstream } = info.compStepResnos;
         const c4p = upstream.bbIndices["C4'"], c3p = upstream.bbIndices["C3'"], o3p = upstream.bbIndices["O3'"];
         const pNext = downstream.bbIndices["P"], o5pNext = downstream.bbIndices["O5'"];
 
         if ([c4p, c3p, o3p, pNext, o5pNext].every(x => x !== undefined)) {
-          let biiCount = 0, flips = 0, validFrames = 0;
+          let totalBiiCount = 0, totalFlips = 0, totalValidFrames = 0;
+          const perRep = [];
           const HYSTERESIS_DEG = 10.0;
           const chunkSize = (rawFrames.length >= 500 && rawFrames.length % FRAMES_PER_REPLICA === 0) ? FRAMES_PER_REPLICA : rawFrames.length;
 
+          let repIndex = 1;
           for (let start = 0; start < rawFrames.length; start += chunkSize) {
             const end = Math.min(start + chunkSize, rawFrames.length);
-            let stableStateBII = null; // 該 replicate 內的穩定狀態（過濾邊界抖動）
+            let repBii = 0, repFlips = 0, repValid = 0;
+            let stableStateBII = null;
 
             for (let f = start; f < end; f++) {
               const c = rawFrames[f];
@@ -851,23 +881,36 @@
               while (diff > 180) diff -= 360;
               while (diff < -180) diff += 360;
 
-              if (diff > 0) biiCount++;
-              validFrames++;
+              if (diff > 0) repBii++;
+              repValid++;
 
               if (stableStateBII === null) {
                 stableStateBII = diff > 0;
               } else if (!stableStateBII && diff > HYSTERESIS_DEG) {
                 stableStateBII = true;
-                flips++;
+                repFlips++;
               } else if (stableStateBII && diff < -HYSTERESIS_DEG) {
                 stableStateBII = false;
-                flips++;
+                repFlips++;
               }
             }
+
+            if (repValid > 0) {
+              perRep.push({ rep: repIndex, occPct: (repBii / repValid) * 100, flips: repFlips });
+              totalBiiCount += repBii;
+              totalFlips += repFlips;
+              totalValidFrames += repValid;
+            }
+            repIndex++;
           }
 
-          if (validFrames > 0) {
-            biiStats = { occPct: (biiCount / validFrames) * 100, flips, indices: { c4p, c3p, o3p, pNext, o5pNext } };
+          if (totalValidFrames > 0) {
+            biiStats = {
+              occPct: (totalBiiCount / totalValidFrames) * 100,
+              flips: totalFlips,
+              perRep,
+              indices: { c4p, c3p, o3p, pNext, o5pNext }
+            };
           }
         }
       }
@@ -916,6 +959,7 @@
       shape.addArrow(plane82.center, vecAdd(plane82.center, vecScale(plane82.normal, 3.1)), [0.02, 0.59, 0.41], 0.16);
 
       const shapeComp = stage.addComponentFromObject(shape);
+      if (!isPanelA && appState.kabschMatrixB) shapeComp.setTransform(appState.kabschMatrixB);
       shapeComp.addRepresentation("buffer", { opacity: 0.58 });
     }
 
@@ -936,6 +980,7 @@
       });
 
       const shapeComp = stage.addComponentFromObject(shape);
+      if (!isPanelA && appState.kabschMatrixB) shapeComp.setTransform(appState.kabschMatrixB);
       shapeComp.addRepresentation("buffer", { opacity: 0.38 });
     }
 
@@ -997,6 +1042,7 @@
       }
 
       const shapeComp = stage.addComponentFromObject(shape);
+      if (!isPanelA && appState.kabschMatrixB) shapeComp.setTransform(appState.kabschMatrixB);
       shapeComp.addRepresentation("buffer");
     }
 
@@ -1093,7 +1139,7 @@
           let diff = calculateDihedral(getP(c4p), getP(c3p), getP(o3p), getP(pNext)) - calculateDihedral(getP(c3p), getP(o3p), getP(pNext), getP(o5pNext));
           while (diff > 180) diff -= 360;
           while (diff < -180) diff += 360;
-          dom.hudBBiVal.textContent = `${diff > 0 ? 'BII' : 'BI'} (${appState.biiStatsB.occPct.toFixed(0)}%, ${appState.biiStatsB.flips}次)`;
+          dom.hudBBiVal.textContent = `${diff > 0 ? 'BII' : 'BI'} (${appState.biiStatsB.occPct.toFixed(1)}%, ${appState.biiStatsB.flips}次)`;
         }
       }
 
@@ -1129,6 +1175,7 @@
 
       const isFocus = appState.focusTarget !== 'overview';
       const sc = stage.addComponentFromObject(shape);
+      if (!isPanelA && appState.kabschMatrixB) sc.setTransform(appState.kabschMatrixB);
       sc.addRepresentation("buffer", { opacity: isFocus ? 0.16 : 0.88 });
     }
 
@@ -1224,74 +1271,56 @@
       return { R, cp, cq };
     }
 
-    function transformCoordsArrayFlatten(pt, R, cp, cq) {
-      const dx = pt[0] - cq[0], dy = pt[1] - cq[1], dz = pt[2] - cq[2];
-      pt[0] = R[0][0]*dx + R[0][1]*dy + R[0][2]*dz + cp[0];
-      pt[1] = R[1][0]*dx + R[1][1]*dy + R[1][2]*dz + cp[1];
-      pt[2] = R[2][0]*dx + R[2][1]*dy + R[2][2]*dz + cp[2];
-    }
-
-    // 以 WRKY 核心結構域（標準編號 100–145 的 CA 原子，對應 offset 校正）做每幀動態 Kabsch 疊合，確保兩邊蛋白結合口袋永遠精準對齊
+    // 用 NGL 原生 Component.setTransform(Matrix4) 做剛體疊合，完全不會與 FramesTrajectory 座標緩衝區衝突
     function alignStructureBToACurrentFrame() {
-      if (!appState.compA || !appState.compB) return;
-      const sA = appState.compA.structure, sB = appState.compB.structure;
-      const mapA = new Map(), mapB = new Map();
+      if (!appState.compA || !appState.compB) return null;
+      const caA = appState.protCaIndicesA;
+      const caB = appState.protCaIndicesB;
+      const n = Math.min(caA.length, caB.length);
+      if (n < 6) return null;
 
-      sA.eachResidue(r => {
-        if (r.isProtein()) {
-          const stdRes = r.resno + appState.deltaOffsetA;
-          if (stdRes >= 100 && stdRes <= 145) {
-            r.eachAtom(a => { if (a.atomname.trim() === 'CA') mapA.set(`CA_${stdRes}`, [a.x, a.y, a.z]); });
-          }
-        }
-      });
-      sB.eachResidue(r => {
-        if (r.isProtein()) {
-          const stdRes = r.resno + appState.deltaOffsetB;
-          if (stdRes >= 100 && stdRes <= 145) {
-            r.eachAtom(a => { if (a.atomname.trim() === 'CA') mapB.set(`CA_${stdRes}`, [a.x, a.y, a.z]); });
-          }
-        }
-      });
-
+      const sA = appState.compA.structure;
+      const sB = appState.compB.structure;
       const ptsA = [], ptsB = [];
-      mapA.forEach((pA, key) => { if (mapB.has(key)) { ptsA.push(pA); ptsB.push(mapB.get(key)); } });
-      if (ptsA.length < 6) return;
+      for (let i = 0; i < n; i++) {
+        const aA = sA.getAtomProxy(caA[i]);
+        const aB = sB.getAtomProxy(caB[i]);
+        ptsA.push([aA.x, aA.y, aA.z]);
+        ptsB.push([aB.x, aB.y, aB.z]);
+      }
 
       const params = computeKabschRigidParams(ptsA, ptsB);
-      if (!params) return;
+      if (!params) return null;
       const { R, cp, cq } = params;
 
-      if (sB.atomStore && sB.atomStore.x) {
-        for (let i = 0; i < sB.atomCount; i++) {
-          const dx = sB.atomStore.x[i] - cq[0], dy = sB.atomStore.y[i] - cq[1], dz = sB.atomStore.z[i] - cq[2];
-          sB.atomStore.x[i] = R[0][0] * dx + R[0][1] * dy + R[0][2] * dz + cp[0];
-          sB.atomStore.y[i] = R[1][0] * dx + R[1][1] * dy + R[1][2] * dz + cp[1];
-          sB.atomStore.z[i] = R[2][0] * dx + R[2][1] * dy + R[2][2] * dz + cp[2];
-        }
-        sB.refreshPosition();
-        appState.compB.updateRepresentations({ position: true });
+      // 計算平移向量 t = cp - R * cq
+      const tx = cp[0] - (R[0][0] * cq[0] + R[0][1] * cq[1] + R[0][2] * cq[2]);
+      const ty = cp[1] - (R[1][0] * cq[0] + R[1][1] * cq[1] + R[1][2] * cq[2]);
+      const tz = cp[2] - (R[2][0] * cq[0] + R[2][1] * cq[1] + R[2][2] * cq[2]);
+
+      const m4 = new NGL.Matrix4().set(
+        R[0][0], R[0][1], R[0][2], tx,
+        R[1][0], R[1][1], R[1][2], ty,
+        R[2][0], R[2][1], R[2][2], tz,
+        0,       0,       0,       1
+      );
+
+      appState.kabschMatrixB = m4;
+      appState.compB.setTransform(m4);
+
+      if (appState.stageB && appState.stageB.compList) {
+        appState.stageB.compList.forEach(c => {
+          if (c && c !== appState.compB && typeof c.setTransform === 'function') {
+            c.setTransform(m4);
+          }
+        });
       }
       return params;
     }
 
     function superimposeTrajectoryBToA() {
       if (!appState.compA || !appState.compB) return;
-      const params = alignStructureBToACurrentFrame();
-      if (!params) return;
-      appState.kabschParamsB = params;
-      const { R, cp, cq } = params;
-
-      if (appState.ghostCacheB) {
-        appState.ghostCacheB.forEach(item => {
-          transformCoordsArrayFlatten(item.center, R, cp, cq);
-          const nx = R[0][0]*item.normal[0] + R[0][1]*item.normal[1] + R[0][2]*item.normal[2];
-          const ny = R[1][0]*item.normal[0] + R[1][1]*item.normal[1] + R[1][2]*item.normal[2];
-          const nz = R[2][0]*item.normal[0] + R[2][1]*item.normal[1] + R[2][2]*item.normal[2];
-          item.normal = [nx, ny, nz];
-          item.ringPts.forEach(pt => transformCoordsArrayFlatten(pt, R, cp, cq));
-        });
-      }
+      alignStructureBToACurrentFrame();
       syncCameraBToA();
     }
 
@@ -1351,11 +1380,6 @@
       if (icon) { icon.setAttribute('data-lucide', 'play'); lucide.createIcons(); }
     }
 
-    function configureAndSyncPlayers() {
-      // 保留設定狀態
-    }
-
-    // 統一由單一主時鐘同步驅動 Panel A 與 Panel B，確保兩邊永遠在同一幀且每幀即時套用 Kabsch 疊合
     function startPlayback() {
       if (appState.totalFramesA <= 1) return;
       pausePlayback();
@@ -1410,6 +1434,19 @@
       });
     }
 
+    function renderPerRepBreakdown(biiStats, isPanelA) {
+      if (!biiStats || !biiStats.perRep || biiStats.perRep.length === 0) return;
+      if (isPanelA) {
+        dom.hudBiiRepList.innerHTML = biiStats.perRep.map(r =>
+          `<div class="flex items-center justify-between"><span>Rep ${r.rep}:</span><strong>BII ${r.occPct.toFixed(1)}% · ${r.flips} 次</strong></div>`
+        ).join('');
+      } else {
+        dom.hudBRepBreakdown.textContent = biiStats.perRep.map(r =>
+          `R${r.rep}:${r.occPct.toFixed(0)}%(${r.flips})`
+        ).join(' | ');
+      }
+    }
+
     async function loadPdbFileA(source, displayName = null) {
       pausePlayback();
       const labelName = displayName || (typeof source === 'string' ? source : source.name);
@@ -1443,6 +1480,7 @@
         appState.focusAtomIndicesA = info.focusAtomIndices;
         appState.focusStickBondsA = info.focusStickBonds;
         appState.compStepResnosA = info.compStepResnos;
+        appState.protCaIndicesA = info.protCaIndices;
         appState.dnaRungStubsA = info.rungs;
 
         const analytics = computeAnalyticsFromRawFrames(rawFrames, comp, info);
@@ -1453,6 +1491,7 @@
           if (analytics.biiStats) {
             dom.hudBiiOcc.textContent = `${analytics.biiStats.occPct.toFixed(1)} %`;
             dom.hudBiiFlips.textContent = `${analytics.biiStats.flips} 次`;
+            renderPerRepBreakdown(analytics.biiStats, true);
           }
         } else {
           dom.hudAngleTrajMean.textContent = '-- °';
@@ -1534,12 +1573,14 @@
         appState.focusAtomIndicesB = info.focusAtomIndices;
         appState.focusStickBondsB = info.focusStickBonds;
         appState.compStepResnosB = info.compStepResnos;
+        appState.protCaIndicesB = info.protCaIndices;
         appState.dnaRungStubsB = info.rungs;
 
         const analytics = computeAnalyticsFromRawFrames(rawFrames, comp, info);
         if (analytics) {
           appState.ghostCacheB = analytics.ghostList;
           appState.biiStatsB = analytics.biiStats;
+          renderPerRepBreakdown(analytics.biiStats, false);
         }
 
         const trajCompB = comp.addTrajectory();
