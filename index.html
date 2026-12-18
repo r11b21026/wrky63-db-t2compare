@@ -244,6 +244,8 @@
       'THR':'T','TRP':'W','TYR':'Y','VAL':'V'
     };
 
+    const PROT_SET = new Set(Object.keys(AA_MAP));
+
     const PAPER_BENCHMARKS = {
       'CA': { angle: '7.65° ± 0.24°', occ: '86.6%' },
       'WT': { angle: '9.35° ± 0.74°', occ: '88.9%' },
@@ -347,32 +349,105 @@
       hudBiiRepList: document.getElementById('hud-bii-rep-list')
     };
 
-    async function parseMultiModelPdbCoords(source) {
-      let text = '';
+    async function fetchPdbText(source) {
+      let buf;
       if (typeof source === 'string') {
         const res = await fetch(source);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const buf = await res.arrayBuffer();
-        const bytes = new Uint8Array(buf);
-        if (bytes.length >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b && typeof DecompressionStream !== 'undefined') {
-          const ds = new DecompressionStream('gzip');
-          const stream = new Blob([buf]).stream().pipeThrough(ds);
-          text = await new Response(stream).text();
-        } else {
-          text = new TextDecoder('utf-8').decode(bytes);
-        }
+        buf = await res.arrayBuffer();
       } else if (source instanceof Blob) {
-        const buf = await source.arrayBuffer();
-        const bytes = new Uint8Array(buf);
-        if (bytes.length >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b && typeof DecompressionStream !== 'undefined') {
-          const ds = new DecompressionStream('gzip');
-          const stream = new Blob([buf]).stream().pipeThrough(ds);
-          text = await new Response(stream).text();
+        buf = await source.arrayBuffer();
+      } else {
+        return '';
+      }
+      const bytes = new Uint8Array(buf);
+      if (bytes.length >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b && typeof DecompressionStream !== 'undefined') {
+        const ds = new DecompressionStream('gzip');
+        const stream = new Blob([buf]).stream().pipeThrough(ds);
+        return await new Response(stream).text();
+      }
+      return new TextDecoder('utf-8').decode(bytes);
+    }
+
+    // 依物理共價鍵幾何條件動態插入 TER（不寫死任何殘基編號或 bp 長度，不改變任何原始原子順序）
+    function injectTerRecords(pdbText) {
+      const lines = pdbText.split(/\r?\n/);
+      const out = [];
+      let prevResKey = null;
+      let prevType = null; // 'prot' | 'dna' | 'other'
+      let prevO3p = null;
+      let currResBuffer = [];
+
+      const flushResidue = () => {
+        if (currResBuffer.length === 0) return;
+        const firstLine = currResBuffer[0];
+        const rname = firstLine.substring(17, 20).trim().toUpperCase();
+        const resseq = firstLine.substring(22, 26).trim();
+        const chain = firstLine.substring(21, 22);
+        const resKey = `${chain}_${rname}_${resseq}`;
+        const curType = PROT_SET.has(rname) ? 'prot' : (/^(D[ATCG][35]?|[ATCG][35]?)$/.test(rname) ? 'dna' : 'other');
+
+        let firstP = null;
+        let lastO3p = null;
+        for (let i = 0; i < currResBuffer.length; i++) {
+          const l = currResBuffer[i];
+          const an = l.substring(12, 16).trim();
+          const x = parseFloat(l.substring(30, 38));
+          const y = parseFloat(l.substring(38, 46));
+          const z = parseFloat(l.substring(46, 54));
+          if (an === 'P') firstP = [x, y, z];
+          if (an === "O3'") lastO3p = [x, y, z];
+        }
+
+        if (prevResKey !== null && resKey !== prevResKey) {
+          let needTer = false;
+          if (prevType !== curType) {
+            needTer = true;
+          } else if (curType === 'dna') {
+            // 5' 端殘基沒有 P 原子，或前一個殘基 O3' 與本殘基 P 距離 > 2.5 Å（非共價連接）
+            if (!firstP) {
+              needTer = true;
+            } else if (prevO3p) {
+              const dist = Math.hypot(firstP[0] - prevO3p[0], firstP[1] - prevO3p[1], firstP[2] - prevO3p[2]);
+              if (dist > 2.5) needTer = true;
+            }
+          }
+          if (needTer) out.push('TER');
+        }
+
+        out.push(...currResBuffer);
+        prevResKey = resKey;
+        prevType = curType;
+        prevO3p = lastO3p;
+        currResBuffer = [];
+      };
+
+      let activeResId = null;
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        if (line.startsWith('ATOM  ') || line.startsWith('HETATM')) {
+          const resId = line.substring(17, 27);
+          if (activeResId !== null && resId !== activeResId) {
+            flushResidue();
+          }
+          activeResId = resId;
+          currResBuffer.push(line);
         } else {
-          text = new TextDecoder('utf-8').decode(bytes);
+          flushResidue();
+          activeResId = null;
+          prevResKey = null;
+          prevType = null;
+          prevO3p = null;
+          if (!line.startsWith('TER')) {
+            out.push(line);
+          }
         }
       }
+      flushResidue();
+      return out.join('\n');
+    }
 
+    function parseMultiModelPdbCoordsFromText(text) {
       const frames = [];
       let currCoords = [];
       const lines = text.split(/\r?\n/);
@@ -509,87 +584,6 @@
       if (!comp || !comp.structure) return;
       try { if (comp.structure.autoSecondaryStructure) comp.structure.autoSecondaryStructure(); } catch (e) {}
     }
-
-    function splitDisconnectedChains(structure) {
-      if (!structure || !structure.chainStore || !structure.residueStore) return;
-      const chainLetters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-      let chainCursor = 0;
-
-      const residueInfos = [];
-      structure.eachResidue(r => {
-        const rn = (r.resname || '').trim().toUpperCase();
-        const isDna = r.isNucleic() || /^(D[ATCG][35]?|[ATCG][35]?)$/.test(rn);
-        let o3p = null, pAtom = null, c1p = null, cAtom = null, nAtom = null;
-        r.eachAtom(a => {
-          const an = a.atomname.trim();
-          if (an === "O3'") o3p = [a.x, a.y, a.z];
-          else if (an === "P") pAtom = [a.x, a.y, a.z];
-          else if (an === "C1'") c1p = [a.x, a.y, a.z];
-          else if (an === "C") cAtom = [a.x, a.y, a.z];
-          else if (an === "N") nAtom = [a.x, a.y, a.z];
-        });
-        residueInfos.push({
-          resIndex: r.index, resno: r.resno, resname: rn,
-          isProtein: r.isProtein(), isDna, o3p, pAtom, c1p, cAtom, nAtom
-        });
-      });
-
-      const newChainIds = new Array(residueInfos.length);
-      for (let i = 0; i < residueInfos.length; i++) {
-        if (i === 0) {
-          newChainIds[i] = chainLetters[chainCursor];
-          continue;
-        }
-        const prev = residueInfos[i - 1];
-        const curr = residueInfos[i];
-        let isBreak = false;
-
-        if (prev.isProtein !== curr.isProtein || prev.isDna !== curr.isDna) {
-          isBreak = true;
-        } else if (prev.isDna && curr.isDna) {
-          // 1. AMBER 5'/3' 端點殘基命名 (如 DA5, DT3) 或 5' 端缺少 P 原子必為新股起點
-          if (/5$/.test(curr.resname) || /3$/.test(prev.resname) || !curr.pAtom) {
-            isBreak = true;
-          } else if (prev.o3p && curr.pAtom) {
-            // 2. 真實磷酸二酯鍵 O3'-P 鍵長約 1.6 Å，超過 2.5 Å 即斷開
-            const d = Math.hypot(prev.o3p[0] - curr.pAtom[0], prev.o3p[1] - curr.pAtom[1], prev.o3p[2] - curr.pAtom[2]);
-            if (d > 2.5) isBreak = true;
-          }
-          // 3. 雙重保險：同股相鄰 C1'-C1' 約 5 Å，跨股反向配對 C1'-C1' 約 10.8 Å
-          if (!isBreak && prev.c1p && curr.c1p) {
-            const dc1 = Math.hypot(prev.c1p[0] - curr.c1p[0], prev.c1p[1] - curr.c1p[1], prev.c1p[2] - curr.c1p[2]);
-            if (dc1 > 8.5) isBreak = true;
-          }
-        } else if (prev.isProtein && curr.isProtein) {
-          if (prev.cAtom && curr.nAtom) {
-            const d = Math.hypot(prev.cAtom[0] - curr.nAtom[0], prev.cAtom[1] - curr.nAtom[1], prev.cAtom[2] - curr.nAtom[2]);
-            if (d > 3.0) isBreak = true;
-          }
-        }
-
-        if (isBreak && chainCursor + 1 < chainLetters.length) chainCursor++;
-        newChainIds[i] = chainLetters[chainCursor];
-      }
-
-      const uniqueChains = [...new Set(newChainIds)];
-      const chainNameToIdx = new Map();
-      uniqueChains.forEach((cname, idx) => {
-        chainNameToIdx.set(cname, idx);
-        if (structure.chainStore.setChainname) structure.chainStore.setChainname(idx, cname);
-      });
-      structure.chainStore.count = uniqueChains.length;
-
-      for (let i = 0; i < residueInfos.length; i++) {
-        const cIdx = chainNameToIdx.get(newChainIds[i]);
-        structure.residueStore.chainIndex[residueInfos[i].resIndex] = cIdx;
-      }
-
-      try {
-        if (typeof structure.finalizeAtoms === 'function') structure.finalizeAtoms();
-        if (typeof structure.buildPolymerList === 'function') structure.buildPolymerList();
-      } catch (e) {}
-    }
-
 
     function vecSub(a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
     function vecAdd(a, b) { return [a[0] + b[0], a[1] + b[1], a[2] + b[2]]; }
@@ -914,8 +908,6 @@
       return { ghostList, biiStats, meanStepAngle };
     }
 
-    // 關鍵修正：NGL.superpose(movingStructure, referenceStructure, align, sele)
-    // 第一個參數 sB 是被移動旋轉的結構，第二個參數 sA 是固定參考結構！
     function alignStructureBToACurrentFrame() {
       if (!appState.compA || !appState.compB) return;
       const sA = appState.compA.structure;
@@ -982,7 +974,6 @@
       const cache = isPanelA ? appState.ghostCacheA : appState.ghostCacheB;
       if (!cache || cache.length === 0) return;
 
-      // 若是 Panel B 且已對齊，用當下已對齊的 sB 中心與座標偏移校正殘影位置
       let shift = [0, 0, 0];
       if (!isPanelA && appState.compB && appState.rawFramesB.length > 0 && cache[0]) {
         const st = appState.compB.structure;
@@ -1375,9 +1366,13 @@
       try {
         appState.stageA.removeAllComponents();
 
+        const rawText = await fetchPdbText(source);
+        const fixedText = injectTerRecords(rawText);
+        const pdbBlob = new Blob([fixedText], { type: 'text/plain' });
+
         const [comp, rawFrames] = await Promise.all([
-          appState.stageA.loadFile(source, { defaultRepresentation: false, asTrajectory: true }),
-          parseMultiModelPdbCoords(source).catch(() => [])
+          appState.stageA.loadFile(pdbBlob, { ext: 'pdb', defaultRepresentation: false, asTrajectory: true }),
+          Promise.resolve(parseMultiModelPdbCoordsFromText(fixedText))
         ]);
 
         appState.compA = comp;
@@ -1388,7 +1383,6 @@
         dom.hudAngleRef.textContent = (seqTag && PAPER_BENCHMARKS[seqTag]) ? `${seqTag} 均值: ${PAPER_BENCHMARKS[seqTag].angle}` : `50-100ns 統計`;
 
         normalizeAmberResidues(comp.structure);
-        splitDisconnectedChains(comp.structure);
         applySecondaryStructure(comp);
         const info = analyzeStructureCommon(comp.structure);
         appState.deltaOffsetA = info.deltaOffset;
@@ -1470,9 +1464,14 @@
       showLoading(`載入並疊合 Panel B: ${labelName}`);
       try {
         appState.stageB.removeAllComponents();
+
+        const rawText = await fetchPdbText(source);
+        const fixedText = injectTerRecords(rawText);
+        const pdbBlob = new Blob([fixedText], { type: 'text/plain' });
+
         const [comp, rawFrames] = await Promise.all([
-          appState.stageB.loadFile(source, { defaultRepresentation: false, asTrajectory: true }),
-          parseMultiModelPdbCoords(source).catch(() => [])
+          appState.stageB.loadFile(pdbBlob, { ext: 'pdb', defaultRepresentation: false, asTrajectory: true }),
+          Promise.resolve(parseMultiModelPdbCoordsFromText(fixedText))
         ]);
 
         appState.compB = comp;
@@ -1480,7 +1479,6 @@
         dom.badgeTitleB.textContent = labelName.replace(/\.pdb(\.gz)?$/i, '');
 
         normalizeAmberResidues(comp.structure);
-        splitDisconnectedChains(comp.structure);
         applySecondaryStructure(comp);
         const info = analyzeStructureCommon(comp.structure);
         appState.deltaOffsetB = info.deltaOffset;
