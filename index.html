@@ -905,19 +905,20 @@
       return { ghostList, biiStats, meanStepAngle };
     }
 
-    // 直接使用 NGL 官方內建 Kabsch 疊合函式 NGL.superpose，依蛋白序列 CA 對齊並更新頂點
+    // NGL.superpose(movingStruct, refStruct, align, sele) -> 第一個參數才是被移動的結構！
     function alignStructureBToACurrentFrame() {
       if (!appState.compA || !appState.compB) return;
       const sA = appState.compA.structure;
       const sB = appState.compB.structure;
       try {
-        NGL.superpose(sA, sB, true, "protein and .CA");
+        NGL.superpose(sB, sA, true, "protein and .CA");
         sB.refreshPosition();
         appState.compB.updateRepresentations({ position: true });
       } catch (e) {
         console.warn('NGL.superpose warning:', e);
       }
     }
+
 
     function renderBaseStepPlanes(stage, comp, isPanelA) {
       const shapeName = isPanelA ? "step_planes_a" : "step_planes_b";
