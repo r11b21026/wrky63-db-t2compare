@@ -84,10 +84,10 @@
         <span>步階平面:</span>
         <span id="planes-status" class="font-bold text-orange-700">ON</span>
       </button>
-      <button id="btn-toggle-ghost" class="bg-white/95 backdrop-blur-md border border-indigo-300 hover:bg-indigo-50 text-indigo-900 px-2 py-1.5 sm:px-2.5 rounded-xl text-[11px] sm:text-xs font-semibold flex items-center space-x-1 transition shadow-md shrink-0">
-        <i data-lucide="layers" class="w-3.5 h-3.5 text-indigo-600 shrink-0"></i>
-        <span>殘影疊加:</span>
-        <span id="ghost-status" class="font-bold text-slate-500">OFF</span>
+      <button id="btn-toggle-wedge" class="bg-amber-50/95 backdrop-blur-md border border-amber-400 hover:bg-amber-100 text-amber-900 px-2 py-1.5 sm:px-2.5 rounded-xl text-[11px] sm:text-xs font-semibold flex items-center space-x-1 transition shadow-md shrink-0">
+        <i data-lucide="triangle-right" class="w-3.5 h-3.5 text-amber-600 shrink-0"></i>
+        <span>角弧放大:</span>
+        <span id="wedge-status" class="font-bold text-amber-700">ON</span>
       </button>
       <button id="btn-toggle-interpolate" class="bg-white/95 backdrop-blur-md border border-cyan-300 hover:bg-cyan-50 text-cyan-800 px-2 py-1.5 sm:px-2.5 rounded-xl text-[11px] sm:text-xs font-medium flex items-center space-x-1 transition shadow-md shrink-0">
         <i data-lucide="activity" class="w-3.5 h-3.5 text-cyan-600 shrink-0"></i>
@@ -185,9 +185,16 @@
       </div>
     </div>
 
-    <div class="bg-white/95 backdrop-blur-md border border-slate-300 rounded-lg sm:rounded-xl px-2 py-1 sm:px-2.5 sm:py-1.5 shadow-md text-[9px] sm:text-[10px] font-mono flex flex-wrap items-center gap-x-2 gap-y-1">
-      <div class="flex items-center space-x-1"><span class="w-2 h-2 rounded-full bg-orange-500"></span><span class="text-slate-700 font-bold">-1 鹼基平面</span></div>
-      <div class="flex items-center space-x-1"><span class="w-2 h-2 rounded-full bg-emerald-500"></span><span class="text-slate-700 font-bold">0 DG 平面</span></div>
+    <div class="bg-white/95 backdrop-blur-md border border-slate-300 rounded-lg sm:rounded-xl px-2 py-1 sm:px-2.5 sm:py-1.5 shadow-md text-[9px] sm:text-[10px] font-mono flex flex-col gap-1">
+      <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+        <div class="flex items-center space-x-1"><span class="w-2 h-2 rounded-full bg-emerald-500"></span><span class="text-slate-700 font-bold">0 DG 基準法線</span></div>
+        <div class="flex items-center space-x-1"><span class="w-2 h-2 rounded-full bg-orange-500"></span><span class="text-slate-700 font-bold">-1 傾角扇形</span></div>
+      </div>
+      <div class="flex items-center justify-between gap-2 text-[8.5px] text-slate-600 border-t border-slate-200 pt-0.5">
+        <span class="text-emerald-700 font-bold">&lt;8° 平行</span>
+        <span class="text-amber-600 font-bold">10.5° 中度</span>
+        <span class="text-rose-600 font-bold">&gt;13.5° 外掀</span>
+      </div>
     </div>
   </div>
 
@@ -279,13 +286,13 @@
       isSplitMode: false, syncCamera: true, isSyncingCam: false,
       isPlaying: false, playTimer: null, fps: 15, loopMode: 'loop', direction: 1,
       interpolateOn: true, interpolateStep: 3, focusTarget: 'overview',
-      showPlanes: true, showGhost: false,
+      showPlanes: true, showWedge: true,
       deltaOffsetA: 0, actualKResnoInPdbA: null, actualDGResnoInPdbA: null, actualB81ResnoInPdbA: null,
       b81ResnameA: 'DA', focusAtomIndicesA: [], focusStickBondsA: [], compStepResnosA: null,
-      currentDistance: 2.8, currentStepAngleA: 0, ghostCacheA: [], biiStatsA: null,
+      currentDistance: 2.8, currentStepAngleA: 0, biiStatsA: null,
       deltaOffsetB: 0, actualKResnoInPdbB: null, actualDGResnoInPdbB: null, actualB81ResnoInPdbB: null,
       b81ResnameB: 'DA', focusAtomIndicesB: [], focusStickBondsB: [], compStepResnosB: null,
-      currentDistanceB: 2.8, currentStepAngleB: 0, ghostCacheB: [], biiStatsB: null,
+      currentDistanceB: 2.8, currentStepAngleB: 0, biiStatsB: null,
       dnaRungStubsA: [], dnaRungStubsB: [], ssSchemeIds: null
     };
 
@@ -309,8 +316,8 @@
       syncStatus: document.getElementById('sync-status'),
       btnTogglePlanes: document.getElementById('btn-toggle-planes'),
       planesStatus: document.getElementById('planes-status'),
-      btnToggleGhost: document.getElementById('btn-toggle-ghost'),
-      ghostStatus: document.getElementById('ghost-status'),
+      btnToggleWedge: document.getElementById('btn-toggle-wedge'),
+      wedgeStatus: document.getElementById('wedge-status'),
       btnToggleInterpolate: document.getElementById('btn-toggle-interpolate'),
       interpolateStatus: document.getElementById('interpolate-status'),
       loadingOverlay: document.getElementById('loading-overlay'),
@@ -369,12 +376,11 @@
       return new TextDecoder('utf-8').decode(bytes);
     }
 
-    // 依物理共價鍵幾何條件動態插入 TER（不寫死任何殘基編號或 bp 長度，不改變任何原始原子順序）
     function injectTerRecords(pdbText) {
       const lines = pdbText.split(/\r?\n/);
       const out = [];
       let prevResKey = null;
-      let prevType = null; // 'prot' | 'dna' | 'other'
+      let prevType = null;
       let prevO3p = null;
       let currResBuffer = [];
 
@@ -404,7 +410,6 @@
           if (prevType !== curType) {
             needTer = true;
           } else if (curType === 'dna') {
-            // 5' 端殘基沒有 P 原子，或前一個殘基 O3' 與本殘基 P 距離 > 2.5 Å（非共價連接）
             if (!firstP) {
               needTer = true;
             } else if (prevO3p) {
@@ -487,6 +492,24 @@
           radius
         );
       }
+    }
+
+    // 步階夾角熱力漸變色：<=7.5° 翡翠綠 -> 10.5° 琥珀黃 -> >=13.5° 珊瑚紅
+    function getTiltHeatColor(angleDeg) {
+      const t = Math.max(0, Math.min(1, (angleDeg - 7.5) / 6.0));
+      let r, g, b;
+      if (t < 0.5) {
+        const k = t * 2;
+        r = 0.06 + (0.96 - 0.06) * k;
+        g = 0.73 + (0.62 - 0.73) * k;
+        b = 0.51 + (0.04 - 0.51) * k;
+      } else {
+        const k = (t - 0.5) * 2;
+        r = 0.96 + (0.88 - 0.96) * k;
+        g = 0.62 + (0.11 - 0.62) * k;
+        b = 0.04 + (0.28 - 0.04) * k;
+      }
+      return [r, g, b];
     }
 
     function purgeShapeComponentsByName(stage, nameList) {
@@ -817,14 +840,9 @@
       const ringIdx81 = SIX_RING_ATOMS.map(an => r81.ringIndices[an]).filter(x => x !== undefined);
       const ringIdx82 = SIX_RING_ATOMS.map(an => r82.ringIndices[an]).filter(x => x !== undefined);
 
-      const ghostList = [];
       let meanStepAngle = null;
-
       if (ringIdx81.length >= 6 && ringIdx82.length >= 6) {
-        const ghostCount = Math.min(15, rawFrames.length);
-        const ghostStep = Math.max(1, Math.floor(rawFrames.length / ghostCount));
         let angleSum = 0, angleCount = 0;
-
         for (let f = 0; f < rawFrames.length; f++) {
           const coords = rawFrames[f];
           if (!coords || coords.length === 0) continue;
@@ -836,9 +854,6 @@
             if (vecDot(p81.normal, p82.normal) < 0) p81.normal = vecScale(p81.normal, -1);
             angleSum += computeInterPlaneAngle(p81, p82);
             angleCount++;
-            if (f % ghostStep === 0 && ghostList.length < ghostCount) {
-              ghostList.push({ center: p81.center, normal: p81.normal, ringPts: pts81, frameIdx: f });
-            }
           }
         }
         if (angleCount > 0) meanStepAngle = angleSum / angleCount;
@@ -905,7 +920,7 @@
           }
         }
       }
-      return { ghostList, biiStats, meanStepAngle };
+      return { biiStats, meanStepAngle };
     }
 
     function alignStructureBToACurrentFrame() {
@@ -921,10 +936,11 @@
       }
     }
 
+    // 繪製步階平面 + 同頂點參考法線與放大角弧（Wedge）+ 熱力著色
     function renderBaseStepPlanes(stage, comp, isPanelA) {
       const shapeName = isPanelA ? "step_planes_a" : "step_planes_b";
       purgeShapeComponentsByName(stage, [shapeName]);
-      if (!comp || !appState.showPlanes) return;
+      if (!comp || (!appState.showPlanes && !appState.showWedge)) return;
 
       const b81Res = isPanelA ? appState.actualB81ResnoInPdbA : appState.actualB81ResnoInPdbB;
       const dgRes = isPanelA ? appState.actualDGResnoInPdbA : appState.actualDGResnoInPdbB;
@@ -947,60 +963,81 @@
       if (vecDot(plane81.normal, plane82.normal) < 0) plane81.normal = vecScale(plane81.normal, -1);
 
       const angleDeg = computeInterPlaneAngle(plane81, plane82);
+      const heatCol = getTiltHeatColor(angleDeg);
+      const refCol = [0.04, 0.65, 0.48];
+
       if (isPanelA) {
         appState.currentStepAngleA = angleDeg;
         dom.hudAngleVal.textContent = `${angleDeg.toFixed(2)} °`;
         dom.hudAngleBar.style.width = `${Math.min(100, Math.max(0, (angleDeg / 25.0) * 100))}%`;
+        dom.hudAngleBar.style.backgroundColor = `rgb(${Math.round(heatCol[0]*255)}, ${Math.round(heatCol[1]*255)}, ${Math.round(heatCol[2]*255)})`;
       } else {
         appState.currentStepAngleB = angleDeg;
         dom.hudBAngleVal.textContent = `${angleDeg.toFixed(2)} °`;
       }
 
       const shape = new NGL.Shape(shapeName);
-      shape.addCylinder(vecSub(plane81.center, vecScale(plane81.normal, 0.04)), vecAdd(plane81.center, vecScale(plane81.normal, 0.04)), [0.96, 0.45, 0.09], 2.25);
-      shape.addArrow(plane81.center, vecAdd(plane81.center, vecScale(plane81.normal, 3.1)), [0.92, 0.35, 0.05], 0.16);
-      shape.addCylinder(vecSub(plane82.center, vecScale(plane82.normal, 0.04)), vecAdd(plane82.center, vecScale(plane82.normal, 0.04)), [0.06, 0.73, 0.51], 2.25);
-      shape.addArrow(plane82.center, vecAdd(plane82.center, vecScale(plane82.normal, 3.1)), [0.02, 0.59, 0.41], 0.16);
+      const arrowLen = appState.showWedge ? 4.4 : 3.1;
 
-      const shapeComp = stage.addComponentFromObject(shape);
-      shapeComp.addRepresentation("buffer", { opacity: 0.58 });
-    }
+      if (appState.showPlanes) {
+        // -1 鹼基熱力圓盤與法線箭頭
+        shape.addCylinder(
+          vecSub(plane81.center, vecScale(plane81.normal, 0.04)),
+          vecAdd(plane81.center, vecScale(plane81.normal, 0.04)),
+          heatCol, 2.25
+        );
+        shape.addArrow(plane81.center, vecAdd(plane81.center, vecScale(plane81.normal, arrowLen)), heatCol, 0.16);
 
-    function renderGhostOverlay(stage, isPanelA) {
-      const shapeName = isPanelA ? "ghost_overlay_a" : "ghost_overlay_b";
-      purgeShapeComponentsByName(stage, [shapeName]);
-      if (!appState.showGhost) return;
-
-      const cache = isPanelA ? appState.ghostCacheA : appState.ghostCacheB;
-      if (!cache || cache.length === 0) return;
-
-      let shift = [0, 0, 0];
-      if (!isPanelA && appState.compB && appState.rawFramesB.length > 0 && cache[0]) {
-        const st = appState.compB.structure;
-        const b81Res = appState.actualB81ResnoInPdbB;
-        const curPts = {};
-        st.eachResidue(r => {
-          if (!r.isProtein() && r.resno === b81Res) {
-            r.eachAtom(a => { const an = a.atomname.trim(); if (SIX_RING_ATOMS.includes(an)) curPts[an] = [a.x, a.y, a.z]; });
-          }
-        });
-        const curPlane = fitRingPlane(SIX_RING_ATOMS.map(k => curPts[k]).filter(Boolean));
-        if (curPlane) {
-          shift = vecSub(curPlane.center, cache[0].center);
-        }
+        // 0 DG 基準圓盤與法線箭頭
+        shape.addCylinder(
+          vecSub(plane82.center, vecScale(plane82.normal, 0.04)),
+          vecAdd(plane82.center, vecScale(plane82.normal, 0.04)),
+          refCol, 2.25
+        );
+        shape.addArrow(plane82.center, vecAdd(plane82.center, vecScale(plane82.normal, 3.1)), refCol, 0.15);
       }
 
-      const shape = new NGL.Shape(shapeName);
-      const ghostColor = [0.39, 0.40, 0.95];
-      cache.forEach(item => {
-        const pts = item.ringPts.map(p => vecAdd(p, shift));
-        const ctr = vecAdd(item.center, shift);
-        for (let i = 0; i < pts.length; i++) shape.addCylinder(pts[i], pts[(i + 1) % pts.length], ghostColor, 0.075);
-        shape.addArrow(ctr, vecAdd(ctr, vecScale(item.normal, 2.7)), ghostColor, 0.08);
-      });
+      if (appState.showWedge) {
+        // 將 0 DG 的基準法線平移到 -1 鹼基環中心，形成共頂點張角對比
+        const vRef = plane82.normal;
+        const vTilt = plane81.normal;
+        const origin = plane81.center;
+        const refTip = vecAdd(origin, vecScale(vRef, arrowLen));
+        const tiltTip = vecAdd(origin, vecScale(vTilt, arrowLen));
+
+        // 0° 平行參考虛線 + 頂端小球
+        addDashedCylinder(shape, origin, refTip, refCol, 0.065, 0.24, 0.16);
+        shape.addSphere(refTip, refCol, 0.13);
+
+        // 若未開啟步階平面，也繪出 -1 實心法向箭頭以構成完整角邊
+        if (!appState.showPlanes) {
+          shape.addArrow(origin, tiltTip, heatCol, 0.16);
+        }
+
+        // 在兩根向量之間繪製扇形角弧輻射線與外弧線（放大呈現角度開口）
+        const steps = 10;
+        let prevArcPt = null;
+        for (let s = 0; s <= steps; s++) {
+          const frac = s / steps;
+          const interpDir = vecNorm(vecAdd(vecScale(vRef, 1 - frac), vecScale(vTilt, frac)));
+          const arcPt = vecAdd(origin, vecScale(interpDir, arrowLen * 0.88));
+          if (s > 0 && s < steps) {
+            shape.addCylinder(origin, arcPt, heatCol, 0.032);
+          }
+          if (prevArcPt) {
+            shape.addCylinder(prevArcPt, arcPt, heatCol, 0.075);
+          }
+          prevArcPt = arcPt;
+        }
+
+        // 在角弧開口外側懸浮即時角度標籤
+        const midDir = vecNorm(vecAdd(vRef, vTilt));
+        const labelPos = vecAdd(origin, vecScale(midDir, arrowLen + 0.55));
+        shape.addText(labelPos, heatCol, 1.35, `${angleDeg.toFixed(1)}°`);
+      }
 
       const shapeComp = stage.addComponentFromObject(shape);
-      shapeComp.addRepresentation("buffer", { opacity: 0.38 });
+      shapeComp.addRepresentation("buffer", { opacity: 0.65 });
     }
 
     function renderFocusOverlay(stage, comp, isPanelA, bondLine) {
@@ -1224,7 +1261,6 @@
       const stubs = isPanelA ? appState.dnaRungStubsA : appState.dnaRungStubsB;
       updateDnaRungs(stage, comp, stubs, isPanelA);
       renderBaseStepPlanes(stage, comp, isPanelA);
-      renderGhostOverlay(stage, isPanelA);
       updateDynamicInteractionsAndHUD(appState.compA ? appState.compA.structure : null, appState.compB ? appState.compB.structure : null);
     }
 
@@ -1397,7 +1433,6 @@
 
         const analytics = computeAnalyticsFromRawFrames(rawFrames, comp, info);
         if (analytics) {
-          appState.ghostCacheA = analytics.ghostList;
           appState.biiStatsA = analytics.biiStats;
           dom.hudAngleTrajMean.textContent = analytics.meanStepAngle !== null ? `${analytics.meanStepAngle.toFixed(2)} °` : '-- °';
           if (analytics.biiStats) {
@@ -1493,7 +1528,6 @@
 
         const analytics = computeAnalyticsFromRawFrames(rawFrames, comp, info);
         if (analytics) {
-          appState.ghostCacheB = analytics.ghostList;
           appState.biiStatsB = analytics.biiStats;
           renderPerRepBreakdown(analytics.biiStats, false);
         }
@@ -1639,12 +1673,12 @@
         renderBaseStepPlanes(appState.stageA, appState.compA, true);
         if (appState.compB) renderBaseStepPlanes(appState.stageB, appState.compB, false);
       });
-      dom.btnToggleGhost.addEventListener('click', () => {
-        appState.showGhost = !appState.showGhost;
-        dom.ghostStatus.textContent = appState.showGhost ? 'ON' : 'OFF';
-        dom.ghostStatus.className = appState.showGhost ? 'font-bold text-indigo-700' : 'font-bold text-slate-400';
-        renderGhostOverlay(appState.stageA, true);
-        if (appState.compB) renderGhostOverlay(appState.stageB, false);
+      dom.btnToggleWedge.addEventListener('click', () => {
+        appState.showWedge = !appState.showWedge;
+        dom.wedgeStatus.textContent = appState.showWedge ? 'ON' : 'OFF';
+        dom.wedgeStatus.className = appState.showWedge ? 'font-bold text-amber-700' : 'font-bold text-slate-400';
+        renderBaseStepPlanes(appState.stageA, appState.compA, true);
+        if (appState.compB) renderBaseStepPlanes(appState.stageB, appState.compB, false);
       });
       dom.btnToggleInterpolate.addEventListener('click', () => {
         appState.interpolateOn = !appState.interpolateOn;
