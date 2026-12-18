@@ -280,11 +280,10 @@
       showPlanes: true, showGhost: false,
       deltaOffsetA: 0, actualKResnoInPdbA: null, actualDGResnoInPdbA: null, actualB81ResnoInPdbA: null,
       b81ResnameA: 'DA', focusAtomIndicesA: [], focusStickBondsA: [], compStepResnosA: null,
-      protCaIndicesA: [], currentDistance: 2.8, currentStepAngleA: 0, ghostCacheA: [], biiStatsA: null,
+      currentDistance: 2.8, currentStepAngleA: 0, ghostCacheA: [], biiStatsA: null,
       deltaOffsetB: 0, actualKResnoInPdbB: null, actualDGResnoInPdbB: null, actualB81ResnoInPdbB: null,
       b81ResnameB: 'DA', focusAtomIndicesB: [], focusStickBondsB: [], compStepResnosB: null,
-      protCaIndicesB: [], currentDistanceB: 2.8, currentStepAngleB: 0, ghostCacheB: [], biiStatsB: null,
-      kabschMatrixB: null,
+      currentDistanceB: 2.8, currentStepAngleB: 0, ghostCacheB: [], biiStatsB: null,
       dnaRungStubsA: [], dnaRungStubsB: [], ssSchemeIds: null
     };
 
@@ -687,10 +686,8 @@
         const rn = (r.resname || '').trim().toUpperCase();
         if (r.isProtein()) {
           const heavyAtomIndices = [], heavyAtomList = [];
-          let caIndex = null;
           r.eachAtom(a => {
             const aname = a.atomname.trim();
-            if (aname === 'CA') caIndex = a.index;
             if (isHeavyAtomName(aname)) {
               heavyAtomIndices.push(a.index);
               heavyAtomList.push({ index: a.index, aname, elem: getElementFromAtomName(aname) });
@@ -698,7 +695,7 @@
           });
           protResList.push({
             resno: r.resno, code: AA_MAP[rn] || 'X', resname: rn,
-            caIndex, heavyAtomIndices, heavyAtomList
+            heavyAtomIndices, heavyAtomList
           });
         } else {
           const isDna = r.isNucleic() || /^(D[ATCG][35]?|[ATCG][35]?)$/.test(rn);
@@ -739,11 +736,6 @@
         if (sampleW) deltaOffset = STANDARD_ANCHOR_W - sampleW.resno;
       }
 
-      // 依序列順序取出 WRKY 核心區（W 前 5 個殘基到 K 後 30 個殘基，共約 42 個 CA）用於精準 Kabsch 疊合
-      const anchorStart = motifIdx !== -1 ? Math.max(0, motifIdx - 5) : 0;
-      const anchorEnd = motifIdx !== -1 ? Math.min(protResList.length, motifIdx + 37) : Math.min(protResList.length, 42);
-      const protCaIndices = protResList.slice(anchorStart, anchorEnd).map(r => r.caIndex).filter(idx => idx !== null);
-
       const actualKResno = STANDARD_TARGET_K - deltaOffset;
       const foundK114 = protResList.find(r => r.resno === actualKResno);
 
@@ -765,7 +757,6 @@
         ...buildStickBondsForGroup(structure, [foundK114])
       ];
 
-      // 用實體鍵長（O3' – P < 2.2 Å）尋找互補股 5'->3' 共價相連的 -1'/0' 骨架
       let compStepResnos = null;
       if (found82 && found82.ringIndex !== null) {
         const a0 = structure.getAtomProxy(found82.ringIndex);
@@ -791,7 +782,6 @@
             partnerMinus1 = dNext <= dPrev ? candNext : candPrev;
           }
           if (partnerMinus1) {
-            // 驗證哪一顆是 5' 上游（擁有 O3' 連到另一顆的 P，距離 < 2.2 Å）
             let upstream = partnerMinus1, downstream = bestPartner0;
             if (bestPartner0.bbIndices["O3'"] !== undefined && partnerMinus1.bbIndices["P"] !== undefined) {
               const o3 = structure.getAtomProxy(bestPartner0.bbIndices["O3'"]);
@@ -812,8 +802,7 @@
 
       return {
         deltaOffset, actualKResno, actualDGResno: res82, actualB81Resno: res81, b81Resname: name81,
-        focusAtomIndices, focusStickBonds, resObj82: found82, resObj81: found81, compStepResnos,
-        protCaIndices, rungs
+        focusAtomIndices, focusStickBonds, resObj82: found82, resObj81: found81, compStepResnos, rungs
       };
     }
 
@@ -852,7 +841,6 @@
         if (angleCount > 0) meanStepAngle = angleSum / angleCount;
       }
 
-      // 分開計算 Rep 1, Rep 2, Rep 3 各自的 BII 佔有率與有效翻轉次數（±10° 遲滯門檻）
       let biiStats = { occPct: 0, flips: 0, perRep: [], indices: null };
       if (info.compStepResnos) {
         const { upstream, downstream } = info.compStepResnos;
@@ -917,6 +905,20 @@
       return { ghostList, biiStats, meanStepAngle };
     }
 
+    // 直接使用 NGL 官方內建 Kabsch 疊合函式 NGL.superpose，依蛋白序列 CA 對齊並更新頂點
+    function alignStructureBToACurrentFrame() {
+      if (!appState.compA || !appState.compB) return;
+      const sA = appState.compA.structure;
+      const sB = appState.compB.structure;
+      try {
+        NGL.superpose(sA, sB, true, "protein and .CA");
+        sB.refreshPosition();
+        appState.compB.updateRepresentations({ position: true });
+      } catch (e) {
+        console.warn('NGL.superpose warning:', e);
+      }
+    }
+
     function renderBaseStepPlanes(stage, comp, isPanelA) {
       const shapeName = isPanelA ? "step_planes_a" : "step_planes_b";
       purgeShapeComponentsByName(stage, [shapeName]);
@@ -959,7 +961,6 @@
       shape.addArrow(plane82.center, vecAdd(plane82.center, vecScale(plane82.normal, 3.1)), [0.02, 0.59, 0.41], 0.16);
 
       const shapeComp = stage.addComponentFromObject(shape);
-      if (!isPanelA && appState.kabschMatrixB) shapeComp.setTransform(appState.kabschMatrixB);
       shapeComp.addRepresentation("buffer", { opacity: 0.58 });
     }
 
@@ -980,7 +981,6 @@
       });
 
       const shapeComp = stage.addComponentFromObject(shape);
-      if (!isPanelA && appState.kabschMatrixB) shapeComp.setTransform(appState.kabschMatrixB);
       shapeComp.addRepresentation("buffer", { opacity: 0.38 });
     }
 
@@ -1042,7 +1042,6 @@
       }
 
       const shapeComp = stage.addComponentFromObject(shape);
-      if (!isPanelA && appState.kabschMatrixB) shapeComp.setTransform(appState.kabschMatrixB);
       shapeComp.addRepresentation("buffer");
     }
 
@@ -1175,7 +1174,6 @@
 
       const isFocus = appState.focusTarget !== 'overview';
       const sc = stage.addComponentFromObject(shape);
-      if (!isPanelA && appState.kabschMatrixB) sc.setTransform(appState.kabschMatrixB);
       sc.addRepresentation("buffer", { opacity: isFocus ? 0.16 : 0.88 });
     }
 
@@ -1209,113 +1207,6 @@
       renderBaseStepPlanes(stage, comp, isPanelA);
       renderGhostOverlay(stage, isPanelA);
       updateDynamicInteractionsAndHUD(appState.compA ? appState.compA.structure : null, appState.compB ? appState.compB.structure : null);
-    }
-
-    function computeKabschRigidParams(ptsP, ptsQ) {
-      const n = ptsP.length;
-      if (n < 3) return null;
-      let cp = [0, 0, 0], cq = [0, 0, 0];
-      for (let i = 0; i < n; i++) {
-        cp[0] += ptsP[i][0]; cp[1] += ptsP[i][1]; cp[2] += ptsP[i][2];
-        cq[0] += ptsQ[i][0]; cq[1] += ptsQ[i][1]; cq[2] += ptsQ[i][2];
-      }
-      cp = [cp[0] / n, cp[1] / n, cp[2] / n];
-      cq = [cq[0] / n, cq[1] / n, cq[2] / n];
-
-      const H = [[0,0,0], [0,0,0], [0,0,0]];
-      for (let i = 0; i < n; i++) {
-        const qx = ptsQ[i][0] - cq[0], qy = ptsQ[i][1] - cq[1], qz = ptsQ[i][2] - cq[2];
-        const px = ptsP[i][0] - cp[0], py = ptsP[i][1] - cp[1], pz = ptsP[i][2] - cp[2];
-        H[0][0] += qx * px; H[0][1] += qx * py; H[0][2] += qx * pz;
-        H[1][0] += qy * px; H[1][1] += qy * py; H[1][2] += qy * pz;
-        H[2][0] += qz * px; H[2][1] += qz * py; H[2][2] += qz * pz;
-      }
-
-      const AtA = [[0,0,0], [0,0,0], [0,0,0]];
-      for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) for (let k = 0; k < 3; k++) AtA[i][j] += H[k][i] * H[k][j];
-      const V = [[1,0,0], [0,1,0], [0,0,1]];
-      const A = [[AtA[0][0], AtA[0][1], AtA[0][2]], [AtA[1][0], AtA[1][1], AtA[1][2]], [AtA[2][0], AtA[2][1], AtA[2][2]]];
-
-      for (let iter = 0; iter < 50; iter++) {
-        let p = 0, q = 1, maxVal = Math.abs(A[0][1]);
-        if (Math.abs(A[0][2]) > maxVal) { p = 0; q = 2; maxVal = Math.abs(A[0][2]); }
-        if (Math.abs(A[1][2]) > maxVal) { p = 1; q = 2; maxVal = Math.abs(A[1][2]); }
-        if (maxVal < 1e-9) break;
-        const phi = 0.5 * Math.atan2(2 * A[p][q], A[q][q] - A[p][p]);
-        const c = Math.cos(phi), s = Math.sin(phi);
-        const J = [[1,0,0], [0,1,0], [0,0,1]];
-        J[p][p] = c; J[q][q] = c; J[p][q] = s; J[q][p] = -s;
-        const tempA = [[0,0,0], [0,0,0], [0,0,0]];
-        for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) for (let k = 0; k < 3; k++) tempA[i][j] += J[k][i] * A[k][j];
-        for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) { let sum = 0; for (let k = 0; k < 3; k++) sum += tempA[i][k] * J[k][j]; A[i][j] = sum; }
-        const tempV = [[0,0,0], [0,0,0], [0,0,0]];
-        for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) for (let k = 0; k < 3; k++) tempV[i][j] += V[i][k] * J[k][j];
-        for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) V[i][j] = tempV[i][j];
-      }
-
-      const eig = [A[0][0], A[1][1], A[2][2]];
-      const order = [0, 1, 2].sort((a, b) => eig[b] - eig[a]);
-      const S = order.map(i => Math.sqrt(Math.max(0, eig[i])));
-      const V_sorted = [[V[0][order[0]], V[0][order[1]], V[0][order[2]]], [V[1][order[0]], V[1][order[1]], V[1][order[2]]], [V[2][order[0]], V[2][order[1]], V[2][order[2]]]];
-      const U = [[0,0,0], [0,0,0], [0,0,0]];
-      for (let col = 0; col < 3; col++) {
-        const s_inv = S[col] > 1e-6 ? 1.0 / S[col] : 0.0;
-        for (let row = 0; row < 3; row++) { let sum = 0; for (let k = 0; k < 3; k++) sum += H[row][k] * V_sorted[k][col]; U[row][col] = sum * s_inv; }
-      }
-      const R_cand = [[0,0,0], [0,0,0], [0,0,0]];
-      for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) for (let k = 0; k < 3; k++) R_cand[i][j] += U[i][k] * V_sorted[j][k];
-      const detUV = R_cand[0][0]*(R_cand[1][1]*R_cand[2][2]-R_cand[1][2]*R_cand[2][1]) - R_cand[0][1]*(R_cand[1][0]*R_cand[2][2]-R_cand[1][2]*R_cand[2][0]) + R_cand[0][2]*(R_cand[1][0]*R_cand[2][1]-R_cand[1][1]*R_cand[2][0]);
-      const E = [[1,0,0], [0,1,0], [0,0, (detUV < 0 ? -1 : 1)]];
-      const R = [[0,0,0], [0,0,0], [0,0,0]];
-      for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) for (let k = 0; k < 3; k++) R[i][j] += (U[i][k] * E[k][k]) * V_sorted[j][k];
-      return { R, cp, cq };
-    }
-
-    // 用 NGL 原生 Component.setTransform(Matrix4) 做剛體疊合，完全不會與 FramesTrajectory 座標緩衝區衝突
-    function alignStructureBToACurrentFrame() {
-      if (!appState.compA || !appState.compB) return null;
-      const caA = appState.protCaIndicesA;
-      const caB = appState.protCaIndicesB;
-      const n = Math.min(caA.length, caB.length);
-      if (n < 6) return null;
-
-      const sA = appState.compA.structure;
-      const sB = appState.compB.structure;
-      const ptsA = [], ptsB = [];
-      for (let i = 0; i < n; i++) {
-        const aA = sA.getAtomProxy(caA[i]);
-        const aB = sB.getAtomProxy(caB[i]);
-        ptsA.push([aA.x, aA.y, aA.z]);
-        ptsB.push([aB.x, aB.y, aB.z]);
-      }
-
-      const params = computeKabschRigidParams(ptsA, ptsB);
-      if (!params) return null;
-      const { R, cp, cq } = params;
-
-      // 計算平移向量 t = cp - R * cq
-      const tx = cp[0] - (R[0][0] * cq[0] + R[0][1] * cq[1] + R[0][2] * cq[2]);
-      const ty = cp[1] - (R[1][0] * cq[0] + R[1][1] * cq[1] + R[1][2] * cq[2]);
-      const tz = cp[2] - (R[2][0] * cq[0] + R[2][1] * cq[1] + R[2][2] * cq[2]);
-
-      const m4 = new NGL.Matrix4().set(
-        R[0][0], R[0][1], R[0][2], tx,
-        R[1][0], R[1][1], R[1][2], ty,
-        R[2][0], R[2][1], R[2][2], tz,
-        0,       0,       0,       1
-      );
-
-      appState.kabschMatrixB = m4;
-      appState.compB.setTransform(m4);
-
-      if (appState.stageB && appState.stageB.compList) {
-        appState.stageB.compList.forEach(c => {
-          if (c && c !== appState.compB && typeof c.setTransform === 'function') {
-            c.setTransform(m4);
-          }
-        });
-      }
-      return params;
     }
 
     function superimposeTrajectoryBToA() {
@@ -1480,7 +1371,6 @@
         appState.focusAtomIndicesA = info.focusAtomIndices;
         appState.focusStickBondsA = info.focusStickBonds;
         appState.compStepResnosA = info.compStepResnos;
-        appState.protCaIndicesA = info.protCaIndices;
         appState.dnaRungStubsA = info.rungs;
 
         const analytics = computeAnalyticsFromRawFrames(rawFrames, comp, info);
@@ -1573,7 +1463,6 @@
         appState.focusAtomIndicesB = info.focusAtomIndices;
         appState.focusStickBondsB = info.focusStickBonds;
         appState.compStepResnosB = info.compStepResnos;
-        appState.protCaIndicesB = info.protCaIndices;
         appState.dnaRungStubsB = info.rungs;
 
         const analytics = computeAnalyticsFromRawFrames(rawFrames, comp, info);
