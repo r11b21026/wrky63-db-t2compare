@@ -834,7 +834,7 @@
             angleSum += computeInterPlaneAngle(p81, p82);
             angleCount++;
             if (f % ghostStep === 0 && ghostList.length < ghostCount) {
-              ghostList.push({ center: p81.center, normal: p81.normal, ringPts: pts81 });
+              ghostList.push({ center: p81.center, normal: p81.normal, ringPts: pts81, frameIdx: f });
             }
           }
         }
@@ -905,7 +905,8 @@
       return { ghostList, biiStats, meanStepAngle };
     }
 
-    // NGL.superpose(movingStruct, refStruct, align, sele) -> 第一個參數才是被移動的結構！
+    // 關鍵修正：NGL.superpose(movingStructure, referenceStructure, align, sele)
+    // 第一個參數 sB 是被移動旋轉的結構，第二個參數 sA 是固定參考結構！
     function alignStructureBToACurrentFrame() {
       if (!appState.compA || !appState.compB) return;
       const sA = appState.compA.structure;
@@ -918,7 +919,6 @@
         console.warn('NGL.superpose warning:', e);
       }
     }
-
 
     function renderBaseStepPlanes(stage, comp, isPanelA) {
       const shapeName = isPanelA ? "step_planes_a" : "step_planes_b";
@@ -973,12 +973,30 @@
       const cache = isPanelA ? appState.ghostCacheA : appState.ghostCacheB;
       if (!cache || cache.length === 0) return;
 
+      // 若是 Panel B 且已對齊，用當下已對齊的 sB 中心與座標偏移校正殘影位置
+      let shift = [0, 0, 0];
+      if (!isPanelA && appState.compB && appState.rawFramesB.length > 0 && cache[0]) {
+        const st = appState.compB.structure;
+        const b81Res = appState.actualB81ResnoInPdbB;
+        const curPts = {};
+        st.eachResidue(r => {
+          if (!r.isProtein() && r.resno === b81Res) {
+            r.eachAtom(a => { const an = a.atomname.trim(); if (SIX_RING_ATOMS.includes(an)) curPts[an] = [a.x, a.y, a.z]; });
+          }
+        });
+        const curPlane = fitRingPlane(SIX_RING_ATOMS.map(k => curPts[k]).filter(Boolean));
+        if (curPlane) {
+          shift = vecSub(curPlane.center, cache[0].center);
+        }
+      }
+
       const shape = new NGL.Shape(shapeName);
       const ghostColor = [0.39, 0.40, 0.95];
       cache.forEach(item => {
-        const pts = item.ringPts;
+        const pts = item.ringPts.map(p => vecAdd(p, shift));
+        const ctr = vecAdd(item.center, shift);
         for (let i = 0; i < pts.length; i++) shape.addCylinder(pts[i], pts[(i + 1) % pts.length], ghostColor, 0.075);
-        shape.addArrow(item.center, vecAdd(item.center, vecScale(item.normal, 2.7)), ghostColor, 0.08);
+        shape.addArrow(ctr, vecAdd(ctr, vecScale(item.normal, 2.7)), ghostColor, 0.08);
       });
 
       const shapeComp = stage.addComponentFromObject(shape);
@@ -1515,6 +1533,7 @@
       if (dom.fileSelectorB.value && !appState.compB) loadPdbFileB(dom.fileSelectorB.value);
       else {
         alignStructureBToACurrentFrame();
+        applyRepresentations(false);
         setTimeout(syncCameraBToA, 50);
       }
     }
