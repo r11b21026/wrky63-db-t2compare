@@ -519,17 +519,18 @@
       structure.eachResidue(r => {
         const rn = (r.resname || '').trim().toUpperCase();
         const isDna = r.isNucleic() || /^(D[ATCG][35]?|[ATCG][35]?)$/.test(rn);
-        let o3p = null, pAtom = null, cAtom = null, nAtom = null;
+        let o3p = null, pAtom = null, c1p = null, cAtom = null, nAtom = null;
         r.eachAtom(a => {
           const an = a.atomname.trim();
           if (an === "O3'") o3p = [a.x, a.y, a.z];
           else if (an === "P") pAtom = [a.x, a.y, a.z];
+          else if (an === "C1'") c1p = [a.x, a.y, a.z];
           else if (an === "C") cAtom = [a.x, a.y, a.z];
           else if (an === "N") nAtom = [a.x, a.y, a.z];
         });
         residueInfos.push({
-          resIndex: r.index, resno: r.resno,
-          isProtein: r.isProtein(), isDna, o3p, pAtom, cAtom, nAtom
+          resIndex: r.index, resno: r.resno, resname: rn,
+          isProtein: r.isProtein(), isDna, o3p, pAtom, c1p, cAtom, nAtom
         });
       });
 
@@ -546,11 +547,18 @@
         if (prev.isProtein !== curr.isProtein || prev.isDna !== curr.isDna) {
           isBreak = true;
         } else if (prev.isDna && curr.isDna) {
-          if (prev.o3p && curr.pAtom) {
-            const d = Math.hypot(prev.o3p[0] - curr.pAtom[0], prev.o3p[1] - curr.pAtom[1], prev.o3p[2] - curr.pAtom[2]);
-            if (d > 3.5) isBreak = true;
-          } else if (Math.abs(curr.resno - prev.resno) > 1) {
+          // 1. AMBER 5'/3' 端點殘基命名 (如 DA5, DT3) 或 5' 端缺少 P 原子必為新股起點
+          if (/5$/.test(curr.resname) || /3$/.test(prev.resname) || !curr.pAtom) {
             isBreak = true;
+          } else if (prev.o3p && curr.pAtom) {
+            // 2. 真實磷酸二酯鍵 O3'-P 鍵長約 1.6 Å，超過 2.5 Å 即斷開
+            const d = Math.hypot(prev.o3p[0] - curr.pAtom[0], prev.o3p[1] - curr.pAtom[1], prev.o3p[2] - curr.pAtom[2]);
+            if (d > 2.5) isBreak = true;
+          }
+          // 3. 雙重保險：同股相鄰 C1'-C1' 約 5 Å，跨股反向配對 C1'-C1' 約 10.8 Å
+          if (!isBreak && prev.c1p && curr.c1p) {
+            const dc1 = Math.hypot(prev.c1p[0] - curr.c1p[0], prev.c1p[1] - curr.c1p[1], prev.c1p[2] - curr.c1p[2]);
+            if (dc1 > 8.5) isBreak = true;
           }
         } else if (prev.isProtein && curr.isProtein) {
           if (prev.cAtom && curr.nAtom) {
@@ -581,6 +589,7 @@
         if (typeof structure.buildPolymerList === 'function') structure.buildPolymerList();
       } catch (e) {}
     }
+
 
     function vecSub(a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
     function vecAdd(a, b) { return [a[0] + b[0], a[1] + b[1], a[2] + b[2]]; }
